@@ -1,10 +1,17 @@
 """Armazenamento seguro de credenciais no Windows.
 
-- Em Windows real: usa ``win32cred`` (pywin32) ou DPAPI via ``ctypes.windll``.
-- Em qualquer outro OS (testes, dev Linux): usa um backend file-based com
-  chave de usuário derivada (NÃO é seguro em produção — só para testes).
+Dois backends:
 
-A chave da NVIDIA Nemotron fica aqui, nunca em .env ou JSON em claro.
+- :class:`WindowsCredentialStore` — Windows Credential Manager via ``pywin32``
+  (``win32cred``). Em Windows real é a opção default. A proteção é
+  delegada à DPAPI do SO.
+- :class:`FileSecretStore` — fallback para dev/testes em plataformas sem
+  DPAPI. Usa scrypt para derivar chave de 256 bits e **AES-256-GCM** via
+  ``cryptography.hazmat`` para cifrar/autenticar. Se ``cryptography`` não
+  estiver importável, ``set`` recusa (não existe "ofuscação" aqui).
+
+A chave da NVIDIA Nemotron é sempre lida via ``get``; nunca persiste em
+.env ou JSON em claro.
 """
 from __future__ import annotations
 
@@ -15,7 +22,6 @@ import os
 import platform
 import stat
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Protocol
 
@@ -88,35 +94,70 @@ class WindowsCredentialStore:
 
 
 # ---------------------------------------------------------------------------
-# Fallback "obfuscated" file store — só para dev/teste.
-# Nunca use em produção Windows (o próprio instalador deve escolher o Windows
-# Credential Manager).
+# File-based fallback com AES-256-GCM.
 # ---------------------------------------------------------------------------
 
 
-@dataclass
-class _FileEntry:
-    salt: str
-    ciphertext: str
+class CryptographyUnavailableError(RuntimeError):
+    """O backend file-based requer ``cryptography`` para cifrar.
+
+    Sem ele, ``set`` recusa — é melhor falhar alto do que simular proteção.
+    """
 
 
 class FileSecretStore:
-    """Backend file-based com XOR+scrypt — defensivo, NÃO criptografia forte.
+    """Backend file-based com AES-256-GCM autenticado.
 
-    Existe para testes multiplataforma. Permissões do arquivo são 0600.
+    Formato em disco (por entrada):
+
+      {
+        "kdf": "scrypt",
+        "salt": <base64 16B>,
+        "n": 32768, "r": 8, "p": 1,
+        "nonce": <base64 12B>,
+        "ct": <base64 ciphertext+tag>
+      }
+
+    Associated data: o nome da entrada, autenticando o par (nome, valor).
+    Arquivo em 0600.
     """
+
+    _SCRYPT_N = 1 << 15   # 32768
+    _SCRYPT_R = 8
+    _SCRYPT_P = 1
+    _KEY_LEN = 32
+    _SCRYPT_MAXMEM = 64 * 1024 * 1024   # OpenSSL default (32MB) é apertado p/ N=32768
 
     def __init__(self, path: Path, master_key: Optional[bytes] = None) -> None:
         self.path = path
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._master = master_key or self._derive_machine_key()
 
+    # -- key derivation --------------------------------------------------
+
     def _derive_machine_key(self) -> bytes:
         seed = (
             os.environ.get("VENOM_MACHINE_SEED")
             or f"{platform.node()}|{sys.platform}|venom-ai"
         )
-        return hashlib.scrypt(seed.encode("utf-8"), salt=b"venom-ai", n=2 ** 14, r=8, p=1, dklen=32)
+        return hashlib.scrypt(
+            seed.encode("utf-8"),
+            salt=b"venom-ai",
+            n=self._SCRYPT_N, r=self._SCRYPT_R, p=self._SCRYPT_P,
+            dklen=self._KEY_LEN,
+            maxmem=self._SCRYPT_MAXMEM,
+        )
+
+    def _wrap_key(self, salt: bytes) -> bytes:
+        return hashlib.scrypt(
+            self._master,
+            salt=salt,
+            n=self._SCRYPT_N, r=self._SCRYPT_R, p=self._SCRYPT_P,
+            dklen=self._KEY_LEN,
+            maxmem=self._SCRYPT_MAXMEM,
+        )
+
+    # -- file I/O --------------------------------------------------------
 
     def _load(self) -> dict:
         if not self.path.exists():
@@ -134,17 +175,28 @@ class FileSecretStore:
         except OSError:
             pass
 
-    def _xor(self, data: bytes, salt: bytes) -> bytes:
-        key = hashlib.scrypt(self._master, salt=salt, n=2 ** 14, r=8, p=1, dklen=len(data))
-        return bytes(a ^ b for a, b in zip(data, key))
+    # -- SecretStore API -------------------------------------------------
 
     def set(self, name: str, value: str) -> None:
+        try:
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        except ImportError as exc:
+            raise CryptographyUnavailableError(
+                "cryptography ausente: instale 'cryptography' para gravar segredos "
+                "fora do Windows Credential Manager."
+            ) from exc
+
         salt = os.urandom(16)
-        ct = self._xor(value.encode("utf-8"), salt)
+        key = self._wrap_key(salt)
+        nonce = os.urandom(12)
+        ct = AESGCM(key).encrypt(nonce, value.encode("utf-8"), name.encode("utf-8"))
         data = self._load()
         data[name] = {
+            "kdf": "scrypt",
+            "n": self._SCRYPT_N, "r": self._SCRYPT_R, "p": self._SCRYPT_P,
             "salt": base64.b64encode(salt).decode("ascii"),
-            "ciphertext": base64.b64encode(ct).decode("ascii"),
+            "nonce": base64.b64encode(nonce).decode("ascii"),
+            "ct": base64.b64encode(ct).decode("ascii"),
         }
         self._save(data)
 
@@ -154,11 +206,20 @@ class FileSecretStore:
         if not entry:
             return None
         try:
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        except ImportError:
+            return None
+        try:
             salt = base64.b64decode(entry["salt"])
-            ct = base64.b64decode(entry["ciphertext"])
+            nonce = base64.b64decode(entry["nonce"])
+            ct = base64.b64decode(entry["ct"])
         except (KeyError, ValueError):
             return None
-        pt = self._xor(ct, salt)
+        key = self._wrap_key(salt)
+        try:
+            pt = AESGCM(key).decrypt(nonce, ct, name.encode("utf-8"))
+        except Exception:
+            return None
         try:
             return pt.decode("utf-8")
         except UnicodeDecodeError:
@@ -184,4 +245,10 @@ def default_store(local_dir: Optional[Path] = None) -> SecretStore:
     return FileSecretStore(base / "secrets.json")
 
 
-__all__ = ["SecretStore", "WindowsCredentialStore", "FileSecretStore", "default_store"]
+__all__ = [
+    "SecretStore",
+    "WindowsCredentialStore",
+    "FileSecretStore",
+    "CryptographyUnavailableError",
+    "default_store",
+]
