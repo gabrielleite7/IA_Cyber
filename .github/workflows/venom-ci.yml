@@ -1,0 +1,26 @@
+# VENOM CI — lean, Kali-focused.
+#
+# The inherited OpenUltron multi-platform CI (Windows/macOS/Rust/maturin/SAST/
+# PyPI publish) was removed in the "fork enxuto" transformation: it tested the
+# upstream Windows app and needs infrastructure this fork does not have (see
+# docs/ADR-0001-fork-enxuto.md). This workflow validates what VENOM actually
+# ships here: the stdlib-only cybersecurity layer, which has unit tests.
+name: venom-ci
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+
+jobs:
+  venom-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test deps
+        run: python -m pip install --upgrade pip pytest
+      - name: Run VENOM unit tests
+        run: PYTHONPATH=src python -m pytest tests/venom/ -q
