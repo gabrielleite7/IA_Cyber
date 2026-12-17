@@ -165,6 +165,18 @@ def create_venom_router() -> APIRouter:
             "tools_known": len(all_tools()),
         }
 
+    @router.get("/orb/states")
+    def orb_states() -> dict[str, Any]:
+        """Return the catalogue of orb visual states keyed by VCOS EmotionalState.
+
+        The frontend reads this so backend and renderer agree on a single
+        source of truth for rotation/deformation/tentacles/hue/pulse per
+        state. Defined in ``ultron.venom.orb_states``.
+        """
+        from ultron.venom.orb_states import orb_catalogue
+
+        return {"states": orb_catalogue()}
+
     @router.get("/agents")
     def agents() -> dict[str, Any]:
         from ultron.venom.agents.roles import AGENTS, AgentRole
