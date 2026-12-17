@@ -102,8 +102,21 @@ Atualizado: 2026-12-17
 - ✅ Testado aqui sem display: logica, loop com atuador fake, deteccao de capacidades (8 testes).
 - 🟡 Cliques/digitacao/OCR/Nemotron ao vivo: exigem sessao grafica X11 no Kali. Ver `docs/CONTROLE_LINUX.md`.
 
+## Fase K — VCOS (orquestrador cognitivo) ✅
+- ✅ `src/ultron/venom/vcos.py`: `VenomCore` unifica persona + orchestrator + memoria.
+  Recupera as ultimas N trocas da sessao antes de responder (recall), persiste o turno
+  inteiro (user + assistant), e deriva um estado emocional (`EmotionalState`) a partir
+  do agente roteado (analytical/concerned/curious/...).
+- ✅ Rota `/venom/chat` passa a usar o VCOS. Mantem os campos anteriores (`agent`,
+  `agent_name`, `routed_by`, `content`, `session_id`) e expoe `state`, `recalled_turns`
+  e `memory_used` para a orb refletir o estado real.
+- ✅ 8 testes novos (`tests/venom/test_vcos.py`): recall sem/com memoria, persistencia,
+  restauracao da persona entre turnos, sessao default reusada, `force` agent.
+- 🟡 Streaming de tokens, tool-calling e ingestao ativa de conhecimento (CVE/MITRE)
+  ficam para as proximas fases: dependem do stack pesado do engine.
+
 ## Fase J — Validacao 🟡
-- ✅ 56 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
+- ✅ 64 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
 - 🟡 Suite completa do OpenUltron: exige o stack pesado (nao instalado neste container).
 - 🟡 Testes de aceitacao dependentes de hardware: rodam no seu Kali.
 
