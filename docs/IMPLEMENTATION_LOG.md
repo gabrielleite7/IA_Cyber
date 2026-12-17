@@ -57,7 +57,13 @@ Atualizado: 2026-12-17
   (sessions, messages, findings, commands; RLS habilitado).
 - ✅ Cliente de memoria stdlib-only (`src/ultron/venom/memory/supabase_memory.py`,
   PostgREST via urllib, graceful no-op sem credenciais; chave nunca logada).
-- 🟡 **TEST 9/10/11**: cliente + schema prontos; conexao exige projeto/credenciais no Kali.
+- ✅ Projeto Supabase `venom-ai` provisionado (regiao `sa-east-1`),
+  migration aplicada, smoke test de insert/select nas 4 tabelas OK.
+  URL e anon key em `docs/SETUP_SUPABASE.md`; service-role fica no
+  `.env` local (nunca commitado). Tipos TS em `supabase/types/venom_memory.ts`.
+- ✅ **TEST 9** (Supabase armazena/recupera) desbloqueado: falta so o
+  passo manual no Kali (preencher `.env` com a service-role key).
+- 🟡 **TEST 10/11**: Obsidian + motor de aprendizagem — dependem do Kali.
 
 ## Fase H — Especializacao em ciberseguranca ✅
 - ✅ Base de conhecimento das 15 ferramentas exigidas.
@@ -95,7 +101,7 @@ Atualizado: 2026-12-17
 | 6 | Observador reconhece comando + captura saida | ✅ |
 | 7 | Explica comando + proximos passos | ✅ |
 | 8 | Broker aplica regras de permissao | ✅ |
-| 9 | Supabase armazena/recupera | 🟡 cliente+schema prontos; exige projeto/credenciais |
+| 9 | Supabase armazena/recupera | ✅ projeto `venom-ai` + schema aplicados; smoke test OK (ver `docs/SETUP_SUPABASE.md`) |
 | 10 | Notas Obsidian criar/recuperar | 🟡 vault criado; sync e follow-up |
 | 11 | Motor de aprendizagem lembra exercicio | 🟡 base presente |
 | 12 | Relatorio Markdown estruturado | ✅ |
