@@ -221,7 +221,7 @@ Atualizado: 2026-12-17
   com resultados reais, limitacoes e features que exigem o Kali do Gabriel.
 
 ## Fase J — Validacao 🟡
-- ✅ 111 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
+- ✅ 103 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
 - 🟡 Suite completa do OpenUltron: exige o stack pesado (nao instalado neste container).
 - 🟡 Testes de aceitacao dependentes de hardware: rodam no seu Kali.
 
