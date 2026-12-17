@@ -88,6 +88,11 @@ class AuthMiddleware(BaseHTTPMiddleware):
         return (
             path.startswith("/v1/")
             or path.startswith("/api/")
+            # VENOM routes include the execution broker and Linux control, which
+            # run shell commands / drive mouse+keyboard. They must require the
+            # API key when one is configured — the confirmation flag is not an
+            # authentication gate.
+            or path.startswith("/venom/")
             or path == "/metrics"
             or path.startswith("/metrics/")
             or path in ("/openapi.json", "/docs", "/redoc")

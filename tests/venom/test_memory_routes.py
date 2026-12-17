@@ -38,6 +38,16 @@ def test_config_falls_back_to_supabase_env_names():
     assert cfg.key == "svc"
 
 
+def test_anon_key_alone_does_not_enable_memory():
+    # RLS has no anon policies, so an anon key would be rejected on every call
+    # while memory reported "enabled". It must stay disabled (honest no-op).
+    cfg = MemoryConfig.from_env(
+        {"SUPABASE_URL": "https://z.supabase.co", "SUPABASE_ANON_KEY": "anon"}
+    )
+    assert cfg.configured is False
+    assert cfg.key == ""
+
+
 def test_disabled_memory_is_noop():
     mem = SupabaseMemory(MemoryConfig())
     assert mem.enabled is False

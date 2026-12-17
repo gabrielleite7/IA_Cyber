@@ -46,12 +46,20 @@ class MemoryConfig:
     def from_env(cls, env: dict[str, str] | None = None) -> "MemoryConfig":
         e = env if env is not None else os.environ
         url = (e.get("VENOM_SUPABASE_URL") or e.get("SUPABASE_URL") or "").strip().rstrip("/")
+        # Only the service-role key is accepted: the memory tables enable RLS
+        # with no anon policies (0001_venom_memory.sql), so an anon key would be
+        # rejected on every read/write while memory still reported "enabled".
+        # If only an anon key is present, stay disabled (honest no-op) and warn.
         key = (
             e.get("VENOM_SUPABASE_KEY")
             or e.get("SUPABASE_SERVICE_ROLE_KEY")
-            or e.get("SUPABASE_ANON_KEY")
             or ""
         ).strip()
+        if not key and (e.get("SUPABASE_ANON_KEY") or "").strip():
+            logger.warning(
+                "SUPABASE_ANON_KEY presente mas RLS bloqueia a anon key; "
+                "defina VENOM_SUPABASE_KEY (service-role). Memoria desativada."
+            )
         return cls(url=url, key=key)
 
 
