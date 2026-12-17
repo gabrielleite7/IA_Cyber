@@ -203,8 +203,25 @@ Atualizado: 2026-12-17
   <0,3 s (local) e **1ª palavra** em ~0,6–0,9 s (streaming). Sub-300ms de conteúdo só com
   o fast-path local. Medição de ponta a ponta roda no seu Kali.
 
+## Fase Q — Proactive Engine (Fase 16 do prompt) ✅
+- ✅ `src/ultron/venom/proactive.py`: `Signal`, `Opportunity`, `ProactiveEngine`,
+  `QuietHours`, `Verdict`. Gates determinisiticos em ordem — dedup por digest
+  (janela 1h) → threshold → quiet hours (critical bypass) → cooldown por topico.
+- ✅ Feedback do usuario (`record_feedback(topic, helpful)`) move o bias de topico,
+  capeado em `[-0.4, +0.3]` para nao virar all-silent nem all-chatty.
+- ✅ 8 testes novos (`tests/venom/test_proactive.py`): threshold, quiet hours,
+  critical bypass, cooldown, dedup, bias caps, bias liftando acima do threshold.
+- 🟡 Wiring com observador de terminal + ingestao CVE/MITRE: faz quando esses
+  rodarem ao vivo no Kali.
+
+## Fase R — Relatorio final (Secao 20 do prompt) ✅
+- ✅ `docs/FINAL_REPORT.md`: checklist completo dos 20 itens pedidos pelo prompt —
+  o que ja existia, o que foi melhorado, o que foi implementado, arquivos
+  criados/modificados/removidos, dependencias, DB, seguranca, testes executados
+  com resultados reais, limitacoes e features que exigem o Kali do Gabriel.
+
 ## Fase J — Validacao 🟡
-- ✅ 103 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
+- ✅ 111 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
 - 🟡 Suite completa do OpenUltron: exige o stack pesado (nao instalado neste container).
 - 🟡 Testes de aceitacao dependentes de hardware: rodam no seu Kali.
 
