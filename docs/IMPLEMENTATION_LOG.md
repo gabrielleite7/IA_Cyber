@@ -12,7 +12,13 @@ Atualizado: 2026-12-17
 ## Fase B — Fundacao ✅
 - ✅ OpenUltron importado como base (commit de import, LICENSE/NOTICE preservados).
 - ✅ Peso morto isolado removido (twitter_bot, deploy windows/launchd, binario Apple 74MB, midias demo).
-- 🟡 Peso morto acoplado (pilot/mining/twitter_channel) **desativado por perfil** — remocao fisica e follow-up (ADR-0001 §3).
+- 🟡 Peso morto acoplado (pilot/mining/twitter_channel) **desativado por perfil** — remocao fisica em andamento (ADR-0001 §3):
+  - ✅ `twitter_channel` removido (modulo, recipes, teste, entrada do registry).
+  - ✅ `scripts/mining/` e `scripts/pearl/` deletados (standalone, nao importados).
+  - ✅ Docs de `pearl`/`mining` em `docs/{development,design,user-guide}/` removidas.
+  - ✅ Issue template `pearl_model_validation.yml` removido.
+  - 🟡 `src/ultron/mining/` + `src/ultron/cli/{mine,pearl}_cmd.py` + hooks em `core/config.py`, `core/registry.py (MinerRegistry)`, `engine/_discovery.py`, `telemetry/store.py (mining_stats)` — exigem rodar a suite no Kali para refatorar sem quebrar; deixado para follow-up.
+  - 🟡 `src/ultron/pilot_*.py`, `server/pilot_mode.py` + chamadas em `cursor_render`, `ultron_desktop`, `server/ultron_brain`, `server/desktop_control` — mesma condicao; follow-up.
 - ✅ Repo reduzido de 116MB → ~54MB.
 
 ## Fase C — Nucleo de IA 🟡
