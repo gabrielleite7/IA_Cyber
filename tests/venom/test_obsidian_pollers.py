@@ -102,6 +102,16 @@ def test_note_path_rejects_unknown_folder(tmp_path: Path) -> None:
         raise AssertionError("esperava ValueError para pasta desconhecida")
 
 
+def test_note_path_scrubs_credentials_before_slug(tmp_path: Path) -> None:
+    """Regression: a secret in the title must not leak into the filename."""
+    root = init_vault(tmp_path / "v")
+    path = note_path(root, "09-INTELLIGENCE", "API_KEY=supersecretkey123 vazou")
+    # The sha-ish long value is scrubbed before slugify, so no fragment of
+    # the key ends up in the filename.
+    assert "supersecretkey123" not in path.name
+    assert path.name.endswith(".md")
+
+
 # ---------------------------------------------------------------------------
 # Pollers
 # ---------------------------------------------------------------------------
