@@ -129,14 +129,19 @@ def _escape(value: str) -> str:
 
 
 def note_path(root: str | Path, folder: str, title: str) -> Path:
-    """Where a note with this folder/title would live."""
+    """Where a note with this folder/title would live.
+
+    Credentials are stripped from ``title`` (via :func:`_scrub`) *before*
+    the slug is derived, so a title that accidentally contains an API key
+    or password never becomes part of the filename.
+    """
     base = Path(root).expanduser()
     if folder not in VAULT_FOLDERS:
         raise ValueError(
             f"Pasta desconhecida para o cofre Obsidian: {folder!r}. "
             f"Permitidas: {', '.join(VAULT_FOLDERS)}."
         )
-    return base / folder / f"{slugify(title)}.md"
+    return base / folder / f"{slugify(_scrub(title))}.md"
 
 
 def write_note(
