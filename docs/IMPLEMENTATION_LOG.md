@@ -91,8 +91,19 @@ Atualizado: 2026-12-17
   redacao de segredos; `/venom/report` persiste findings quando ha `session_id`.
   Recuperacao: `GET /venom/sessions/{id}/messages` e `/findings`.
 
+## Fase K — Controle Linux ("JARVIS") 🟢 (logica verificada; atuacao exige Kali)
+- ✅ Port nativo Linux de visao de tela + mouse/teclado (`src/ultron/venom/control/`):
+  captura (mss→Pillow→scrot→ImageMagick), input (pyautogui→xdotool), OCR (tesseract),
+  localizar alvo por texto, e loop piloto perceber→decidir→confirmar→agir.
+- ✅ Seguranca: gramatica JARVIS + classificacao de risco (sensivel = enviar/pagar/
+  excluir/senha), confirmacao obrigatoria, abortar ao mover o mouse, auditoria JSONL.
+- ✅ Rotas `/venom/control/*` (capabilities, screenshot, read, locate, actuate[confirmed],
+  pilot[autonomy]) + CLI `python -m ultron.venom.control`. Decisor via Nemotron.
+- ✅ Testado aqui sem display: logica, loop com atuador fake, deteccao de capacidades (8 testes).
+- 🟡 Cliques/digitacao/OCR/Nemotron ao vivo: exigem sessao grafica X11 no Kali. Ver `docs/CONTROLE_LINUX.md`.
+
 ## Fase J — Validacao 🟡
-- ✅ 48 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
+- ✅ 56 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
 - 🟡 Suite completa do OpenUltron: exige o stack pesado (nao instalado neste container).
 - 🟡 Testes de aceitacao dependentes de hardware: rodam no seu Kali.
 

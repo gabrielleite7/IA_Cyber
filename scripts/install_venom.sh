@@ -38,6 +38,19 @@ fi
 log "Sincronizando dependencias com uv (pode demorar na primeira vez)…"
 uv sync --extra server || uv sync || warn "uv sync parcial — revise as dependencias opcionais."
 
+# ---- 2b. Controle de tela/mouse no Linux ("JARVIS") -------------------------
+# Opcional: so faz sentido numa sessao grafica (X11). Instala libs Python e,
+# se houver apt + sudo, os pacotes de sistema (OCR/screenshot/input).
+if [ "$(uname -s)" = "Linux" ]; then
+  log "Instalando extras de controle de tela (mss/pyautogui/pytesseract)…"
+  uv sync --extra control 2>/dev/null || warn "Extra 'control' parcial — veja docs/CONTROLE_LINUX.md."
+  if command -v apt-get >/dev/null 2>&1; then
+    log "Instalando pacotes de sistema para controle (tesseract/scrot/xdotool)…"
+    sudo apt-get install -y tesseract-ocr tesseract-ocr-por scrot xdotool 2>/dev/null \
+      || warn "Instale manualmente: sudo apt install tesseract-ocr tesseract-ocr-por scrot xdotool"
+  fi
+fi
+
 # ---- 3. Configuracao (~/.openjarvis/config.toml) ---------------------------
 CONFIG_DIR="${OPENJARVIS_HOME:-$HOME/.openjarvis}"
 mkdir -p "$CONFIG_DIR"

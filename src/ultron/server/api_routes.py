@@ -1363,6 +1363,16 @@ def include_all_routes(app) -> None:
     except Exception:
         logger.debug("VENOM routes not available", exc_info=True)
 
+    # VENOM Linux control layer ("JARVIS"; additive, degrades without a display).
+    try:
+        from ultron.server.venom_control_routes import (  # noqa: PLC0415
+            create_venom_control_router,
+        )
+
+        app.include_router(create_venom_control_router())
+    except Exception:
+        logger.debug("VENOM control routes not available", exc_info=True)
+
 
 __all__ = [
     "include_all_routes",

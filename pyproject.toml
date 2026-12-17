@@ -123,6 +123,15 @@ voice = [
     "sounddevice>=0.5",  # play_wav / record_until_silence in speech/voice_io.py
     "numpy>=1.24",
 ]
+# VENOM Linux desktop control ("JARVIS"): screen vision + mouse/keyboard on X11.
+# Also needs OS packages on Kali: tesseract-ocr tesseract-ocr-por scrot xdotool
+# (and an Xorg/X11 session; Wayland needs ydotool instead).
+control = [
+    "mss>=9.0; sys_platform == 'linux'",
+    "pyautogui>=0.9.54; sys_platform == 'linux'",
+    "pytesseract>=0.3.10; sys_platform == 'linux'",
+    "pillow>=10.0",
+]
 openhands = ["openhands-sdk>=1.0; python_version >= '3.12'"]
 # Apple Foundation Models (on-device AFM 3). Needs an Apple Silicon Mac on
 # macOS 26+ with Apple Intelligence enabled. The SDK compiles Swift bindings
