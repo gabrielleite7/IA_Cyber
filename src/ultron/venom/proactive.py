@@ -107,12 +107,27 @@ class ProactiveEngine:
         *,
         now: datetime | None = None,
     ) -> Opportunity | Verdict:
-        """Decide whether to speak up. Returns an :class:`Opportunity` or a :class:`Verdict`."""
+        """Decide whether to speak up. Returns an :class:`Opportunity` or a :class:`Verdict`.
+
+        Dedup and cooldown are measured against **consideration time**
+        (``now``), not the signal's own ``at``: a producer that replays a
+        stale signal cannot trick the engine into permanent DUPLICATE or
+        an immediately-expired cooldown.
+        """
         at = now or datetime.now()
+        now_ts = at.timestamp()
+
+        # Evict dedup entries older than the window so memory stays bounded
+        # even under a long-lived stream of unique signals.
+        if len(self._recent_digests) > 1024:
+            cutoff = now_ts - self._dedup_window_s
+            self._recent_digests = {
+                d: ts for d, ts in self._recent_digests.items() if ts >= cutoff
+            }
 
         # 1) Duplicate suppression — same digest within the dedup window.
         prior = self._recent_digests.get(signal.digest)
-        if prior is not None and (signal.at - prior) < self._dedup_window_s:
+        if prior is not None and (now_ts - prior) < self._dedup_window_s:
             return Verdict.DUPLICATE
 
         # Apply user-taught bias to the score before gating.
@@ -127,14 +142,14 @@ class ProactiveEngine:
         if self.quiet.contains(at) and effective_score < self.quiet.critical_threshold:
             return Verdict.QUIET_HOURS
 
-        # 4) Per-topic cooldown.
+        # 4) Per-topic cooldown — measured from last spoken wall-clock time.
         last_spoken = self._topic_last_spoken.get(signal.topic)
-        if last_spoken is not None and (signal.at - last_spoken) < self.cooldown_s:
+        if last_spoken is not None and (now_ts - last_spoken) < self.cooldown_s:
             return Verdict.COOLDOWN
 
-        # Commit.
-        self._recent_digests[signal.digest] = signal.at
-        self._topic_last_spoken[signal.topic] = signal.at
+        # Commit. Record consideration time, not signal.at, for the same reason.
+        self._recent_digests[signal.digest] = now_ts
+        self._topic_last_spoken[signal.topic] = now_ts
         return Opportunity(
             signal=signal,
             reason=(
