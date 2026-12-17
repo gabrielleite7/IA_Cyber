@@ -138,14 +138,33 @@ jobs:
       - name: Smoke test — backend starts
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           $exe = "apps/venom-windows/dist-backend/venom-backend.exe"
-          $proc = Start-Process -FilePath $exe -ArgumentList "--port","8798" -PassThru
-          Start-Sleep -Seconds 6
+          $out = Join-Path $env:RUNNER_TEMP "venom-backend.out.log"
+          $err = Join-Path $env:RUNNER_TEMP "venom-backend.err.log"
+          $proc = Start-Process -FilePath $exe -ArgumentList "--port","8798" `
+            -PassThru -RedirectStandardOutput $out -RedirectStandardError $err -WindowStyle Hidden
+          Write-Host "spawned venom-backend pid=$($proc.Id)"
+          $ok = $false
+          $health = $null
+          for ($i = 0; $i -lt 30; $i++) {
+            Start-Sleep -Seconds 1
+            try {
+              $health = Invoke-RestMethod -Uri "http://127.0.0.1:8798/venom/health" -TimeoutSec 3
+              if ($health.ok) { $ok = $true; break }
+            } catch {
+              # ainda subindo
+            }
+          }
+          Write-Host "---- backend stdout ----"
+          if (Test-Path $out) { Get-Content $out | Select-Object -Last 80 } else { Write-Host "(sem stdout)" }
+          Write-Host "---- backend stderr ----"
+          if (Test-Path $err) { Get-Content $err | Select-Object -Last 80 } else { Write-Host "(sem stderr)" }
           try {
-            $r = Invoke-RestMethod -Uri "http://127.0.0.1:8798/venom/health" -TimeoutSec 5
-            if (-not $r.ok) { throw "health não respondeu ok=true" }
-            Write-Host "::notice::backend health:" ($r | ConvertTo-Json -Compress)
+            Get-Process -Id $proc.Id -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Get-Process venom-backend -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          } catch { }
+          if (-not $ok) {
+            throw "health check não passou em 30s"
           }
-          finally {
-            Stop-Process -Id $proc.Id -Force
-          }
+          Write-Host "::notice::backend health: $($health | ConvertTo-Json -Compress)"
