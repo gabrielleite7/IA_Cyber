@@ -115,6 +115,22 @@ Atualizado: 2026-12-17
 - 🟡 Tool-calling nativo e ingestao ativa de conhecimento (CVE/MITRE) ficam para as
   proximas fases.
 
+## Fase M — Live Terminal Intelligence (investigacao continua) ✅
+- ✅ `src/ultron/venom/kali/investigation.py`: `Investigation`, `Phase`, `Finding`,
+  `TimelineEntry` e `redact_secrets()`. Mantem o contexto de uma investigacao entre
+  comandos observados: objetivo, escopo, fase (recon → enumeracao → vuln → exploracao
+  → pos → reporting; defensivo: triage → containment → remediation → reporting),
+  alvos extraidos (IPv4/FQDN), ferramentas usadas, findings e timeline.
+- ✅ Promocao de fase monotonica por categoria do KB; nunca retrocede.
+- ✅ Redacao defensiva de credenciais em `command`/`evidence` antes de qualquer
+  log ou retorno (padroes `--password`/`-p`/`--token`/`KEY=`/`Bearer`/hex/base64 longo).
+- ✅ `recommend_next()` deterministico, alimentado pelo `next_steps` do KB da
+  ultima ferramenta observada e por sugestoes genericas da fase atual.
+- ✅ 7 testes novos (`tests/venom/test_investigation.py`): promocao de fase, nao-regressao,
+  extracao de alvos, redacao de secrets em timeline/findings, finished-only.
+- 🟡 Rotas HTTP `/venom/investigation/*` ficam para um PR seguinte; o modulo ja e
+  importavel/testavel e pode ser consumido pelo VCOS.
+
 ## Fase L — Latencia ("responder em 0,3 s") 🟢 (lógica verificada; voz ao vivo exige Kali)
 - ✅ **Streaming no cérebro VENOM**: `build_nemotron_stream` + `Orchestrator.stream_handle`
   + rota SSE `POST /venom/chat/stream` (frame `meta` → `delta`/token → `done`), com
@@ -133,7 +149,7 @@ Atualizado: 2026-12-17
   o fast-path local. Medição de ponta a ponta roda no seu Kali.
 
 ## Fase J — Validacao 🟡
-- ✅ 66 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
+- ✅ 73 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
 - 🟡 Suite completa do OpenUltron: exige o stack pesado (nao instalado neste container).
 - 🟡 Testes de aceitacao dependentes de hardware: rodam no seu Kali.
 
