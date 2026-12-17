@@ -1,0 +1,41 @@
+# ============================================================================
+# VENOM AI — perfil de configuracao para Kali Linux
+#
+# O instalador copia este arquivo para ~/.openjarvis/config.toml (ajuste o
+# caminho se usar OPENJARVIS_HOME). As secoes abaixo sao as que o carregador de
+# configuracao reconhece; valores podem ser sobrescritos por variaveis de
+# ambiente (.env).
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# Motor de inferencia: NVIDIA Nemotron via NIM (OpenAI-compativel)
+# A chave vem de NIM_API_KEY no .env (nunca coloque segredos aqui).
+# ----------------------------------------------------------------------------
+[engine]
+default = "nim"
+
+[engine.nim]
+host = "https://integrate.api.nvidia.com"
+
+[intelligence]
+# Modelo primario de raciocinio do VENOM. Ajuste conforme a disponibilidade do
+# endpoint NVIDIA (ex.: um modelo Nemotron Super / Nemotron 3).
+default_model = "nvidia/llama-3.3-nemotron-super-49b-v1"
+
+[agent]
+default_agent = "simple"
+
+# Ferramentas que o agente base pode usar. shell_exec passa pelo broker do VENOM
+# (confirmacao + allowlist + auditoria) na camada de ciberseguranca.
+[tools]
+enabled = ["code_interpreter", "web_search", "file_read", "shell_exec"]
+
+# ----------------------------------------------------------------------------
+# Voz em portugues do Brasil
+#  - language = "pt" faz o STT (faster-whisper) transcrever em portugues.
+#  - tts_backend "kokoro" roda localmente; defina a voz pt-BR do seu backend.
+#    Para STT/TTS em nuvem com portugues, use Deepgram (DEEPGRAM_API_KEY).
+# ----------------------------------------------------------------------------
+[speech]
+language = "pt"
+tts_backend = "kokoro"
