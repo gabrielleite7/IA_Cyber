@@ -51,7 +51,7 @@
       "nsis": {
         "installerIcon": "icons/icon.ico",
         "installMode": "perMachine",
-        "languages": ["PortugueseBrazilian", "English"],
+        "languages": ["English"],
         "displayLanguageSelector": false,
         "compression": "lzma"
       }
