@@ -131,8 +131,8 @@ export function createVenomSymbiote(
   canvas: HTMLCanvasElement,
   opts: { width?: number; height?: number; detail?: number } = {},
 ): SymbioteHandle {
-  const width = opts.width ?? canvas.clientWidth || 512;
-  const height = opts.height ?? canvas.clientHeight || 512;
+  const width = opts.width ?? (canvas.clientWidth || 512);
+  const height = opts.height ?? (canvas.clientHeight || 512);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(1);

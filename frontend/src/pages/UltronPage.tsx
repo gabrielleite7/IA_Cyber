@@ -10,6 +10,7 @@ import { monthStats } from '../lib/supportStats';
 import { useSupporter } from '../lib/early';
 import { checkKey, saveKey } from '../lib/license';
 import { NeuralOrb } from '../lib/neuralOrb';
+import { createVenomSymbiote } from '../lib/venomSymbiote';
 import { UltronTour, VOICE } from '../components/UltronTour';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
@@ -69,7 +70,7 @@ type Settings = {
   sensitivity: number; // 1 (noisy room) .. 5 (quiet room)
   pauseMs: number; // silence that ends your sentence
   bargeIn: boolean; // talking while Ultron speaks interrupts it
-  orb: 'neural' | 'classic'; // neural = v3 particle orb (WebGL), classic = filament web
+  orb: 'neural' | 'classic' | 'symbiote'; // neural = v3 particle orb (WebGL), classic = filament web, symbiote = VENOM organic sphere (Three.js)
 };
 
 const DEFAULTS: Settings = {
@@ -88,7 +89,7 @@ const DEFAULTS: Settings = {
   sensitivity: 3,
   pauseMs: 1600,
   bargeIn: true,
-  orb: 'neural',
+  orb: 'symbiote',
 };
 
 const LOCAL_MODEL = 'qwen3.5:2b';
@@ -136,7 +137,7 @@ function loadSettings(): Settings {
     // Ultron -> Ultron: move old saved settings onto Ultron's voice and colour once.
     if (saved.ultron !== 2) Object.assign(saved, { ultron: 2, engine: 'ultron', accent: 'ultron' });
     // An older build saved the humanoid as an orb style; it is a separate look now.
-    if (saved.orb !== 'neural' && saved.orb !== 'classic') delete saved.orb;
+    if (saved.orb !== 'neural' && saved.orb !== 'classic' && saved.orb !== 'symbiote') delete saved.orb;
     return { ...DEFAULTS, ...saved };
   } catch {
     return DEFAULTS;
@@ -1241,10 +1242,13 @@ export function UltronPage() {
   useEffect(() => {
     const canvas = canvasRef.current!;
     // The v3 neural orb needs WebGL2; without it (or if chosen in Settings) the classic web is drawn.
-    const orb = settingsRef.current.orb === 'neural' ? NeuralOrb.create(canvas) : null;
-    const g = orb ? null : canvas.getContext('2d');
+    // The VENOM symbiote (Three.js) is an organic black sphere driven by the same orb state machine.
+    const sym = settingsRef.current.orb === 'symbiote' ? createVenomSymbiote(canvas, { detail: 6 }) : null;
+    const orb = !sym && settingsRef.current.orb === 'neural' ? NeuralOrb.create(canvas) : null;
+    const g = orb || sym ? null : canvas.getContext('2d');
     const buf = new Float32Array(1024);
-    const mesh = orb ? null : makeMesh();
+    const mesh = orb || sym ? null : makeMesh();
+    let lastSymSize = 0;
     const orbParams = new OrbParams();
     const orbDemo = new URLSearchParams(window.location.search).has('orbdemo'); // tour of every state
     let orbState: OrbState = 'idle';
@@ -1299,6 +1303,27 @@ export function UltronPage() {
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const size = canvas.clientWidth;
+
+      // VENOM symbiote: Three.js owns the canvas/renderer, so never touch
+      // canvas.width here (that would reset the GL buffer). Feed it state+audio;
+      // its own RAF loop renders continuously.
+      if (sym && lookRef.current !== 'humanoid') {
+        if (size && size !== lastSymSize) {
+          sym.resize(size, size);
+          lastSymSize = size;
+        }
+        const o = orbRef.current;
+        const tour = orbDemo ? demoFrame(t / 1000) : null;
+        const state = tour?.state ?? resolveOrbState({ phase: p, effort: o.effort, tools: o.tools, wakeAt: o.wakeAt, doneAt: o.doneAt, errorAt: o.errorAt, now: t });
+        if (state !== orbState) {
+          orbState = state;
+          orbSince = t;
+          sym.setStateByName(state);
+        }
+        sym.setAudio(tour ? Math.max(tour.amp, tour.listen) : p === 'speaking' || p === 'listening' ? lvl : 0);
+        return;
+      }
+
       if (canvas.width !== Math.round(size * dpr)) {
         canvas.width = canvas.height = Math.round(size * dpr);
       }
@@ -1352,6 +1377,7 @@ export function UltronPage() {
       ticker.terminate();
       cancelAnimationFrame(raf);
       orb?.dispose();
+      sym?.dispose();
     };
   }, [finishUtterance, startRecorder, stopRecorder, settings.orb]);
 
@@ -1797,6 +1823,7 @@ export function UltronPage() {
             <label>
               Core
               <select value={settings.orb} onChange={(e) => update({ orb: e.target.value as Settings['orb'] })}>
+                <option value="symbiote">VENOM symbiote (esfera orgânica preta, reage à voz)</option>
                 <option value="neural">Neural orb (red dust cloud, reacts to every state)</option>
                 <option value="classic">Classic web (lighter, no WebGL)</option>
               </select>
