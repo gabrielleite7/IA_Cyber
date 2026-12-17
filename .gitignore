@@ -131,3 +131,14 @@ learning.db
 minion_logs/
 *.oj-debug.json
 oj-debug.*.json
+
+# VENOM AI — Windows Edition build artifacts
+apps/venom-windows/node_modules/
+apps/venom-windows/dist/
+apps/venom-windows/dist-backend/
+apps/venom-windows/build-backend/
+apps/venom-windows/.venv-backend/
+apps/venom-windows/src-tauri/target/
+apps/venom-windows/src-tauri/binaries/
+apps/venom-windows/src-tauri/gen/
+apps/venom-windows/scripts/backend_entry.py
