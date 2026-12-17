@@ -35,7 +35,8 @@ def test_registry_has_expected_actions():
     reg = WindowsActionRegistry()
     names = reg.names()
     for n in ("list_dir", "open_app", "git_status", "service_restart",
-              "registry_write", "delete_recursive", "write_file_sandbox"):
+              "registry_write", "delete_recursive", "write_file_sandbox",
+              "read_file"):
         assert n in names
 
 
@@ -93,9 +94,95 @@ def test_sandbox_rejects_paths_outside_root(tmp_path):
     b = _broker(tmp_path, sandbox=sandbox)
     outside = tmp_path / "other" / "file.txt"
     r = b.submit(ActionRequest(name="write_file_sandbox",
-                               args=(str(outside.as_posix()),)))
+                               args=(str(outside.as_posix()), "hi")))
     assert r.decision is BrokerDecision.DENY
     assert "sandbox" in (r.reason or "")
+
+
+def test_sandbox_rejects_cwd_outside_root(tmp_path):
+    """Codex finding P2: cwd fora do sandbox tem que ser rejeitado."""
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    outside = tmp_path / "escape"
+    outside.mkdir()
+    b = _broker(tmp_path, sandbox=sandbox)
+    r = b.submit(ActionRequest(
+        name="run_script_sandboxed",
+        args=("hello.py",),
+        cwd=str(outside),
+    ))
+    assert r.decision is BrokerDecision.DENY
+    assert "cwd" in (r.reason or "")
+
+
+def test_bare_filename_with_extension_is_resolved_against_sandbox(tmp_path):
+    """Codex finding P2: 'script.py' solto deve ser validado contra o sandbox."""
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    b = _broker(tmp_path, sandbox=sandbox)
+    # Sem sandbox, antes passava silencioso; agora o validador reconhece
+    # extensão e aplica a resolução contra o sandbox_root (ok dentro).
+    r = b.submit(ActionRequest(
+        name="run_script_sandboxed", args=("hello.py",), cwd=str(sandbox),
+    ))
+    assert r.decision is BrokerDecision.ALLOW
+
+
+def test_list_dir_lists_sandbox_entries(tmp_path):
+    """Codex finding P2: list_dir não era um programa — precisa Python puro."""
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    (sandbox / "a.txt").write_text("hi")
+    (sandbox / "sub").mkdir()
+    b = _broker(tmp_path, dry_run=False, sandbox=sandbox)
+    r = b.submit(ActionRequest(name="list_dir", args=(".",)))
+    assert r.decision is BrokerDecision.ALLOW
+    assert r.returncode == 0
+    assert "F a.txt" in r.stdout
+    assert "D sub" in r.stdout
+
+
+def test_read_file_returns_contents(tmp_path):
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    (sandbox / "hello.txt").write_text("olá mundo", encoding="utf-8")
+    b = _broker(tmp_path, dry_run=False, sandbox=sandbox)
+    r = b.submit(ActionRequest(name="read_file", args=("hello.txt",)))
+    assert r.decision is BrokerDecision.ALLOW
+    assert r.returncode == 0
+    assert "olá mundo" in r.stdout
+
+
+def test_read_file_refuses_outside_sandbox(tmp_path):
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    outside = tmp_path / "secret.txt"
+    outside.write_text("top-secret")
+    b = _broker(tmp_path, dry_run=False, sandbox=sandbox)
+    r = b.submit(ActionRequest(name="read_file", args=(str(outside),)))
+    # arg absoluto fora do sandbox: sandbox-check do handler devolve
+    # "fora do sandbox" (handler, não denyer, mas ainda retorna != 0)
+    assert "fora do sandbox" in (r.stderr + (r.reason or ""))
+
+
+def test_write_file_sandbox_requires_two_args(tmp_path):
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    b = _broker(tmp_path, dry_run=False, sandbox=sandbox)
+    r = b.submit(ActionRequest(name="write_file_sandbox", args=("x.txt",)))
+    assert r.decision is BrokerDecision.DENY   # validator recusa
+
+
+def test_write_file_sandbox_writes(tmp_path):
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    b = _broker(tmp_path, dry_run=False, sandbox=sandbox)
+    r = b.submit(ActionRequest(
+        name="write_file_sandbox", args=("sub/x.txt", "conteúdo"),
+    ))
+    assert r.decision is BrokerDecision.ALLOW
+    assert r.returncode == 0
+    assert (sandbox / "sub" / "x.txt").read_text("utf-8") == "conteúdo"
 
 
 def test_audit_log_is_appended(tmp_path):

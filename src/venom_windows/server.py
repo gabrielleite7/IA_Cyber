@@ -126,36 +126,58 @@ def build_app(config: Optional[VenomWindowsConfig] = None) -> FastAPI:
 
 
 def _make_caller(config: VenomWindowsConfig):
-    """Retorna callable(messages) → str usando ``ultron.venom.models.router``.
+    """Retorna callable(messages) → str usando o ModelRouter + NemotronProvider.
 
-    Importa preguiçosamente para não exigir dependências pesadas em testes.
+    Importa preguiçosamente — se qualquer peça faltar (chave não gravada,
+    ``cryptography`` ausente, pacote base não instalado), devolve None e o
+    orchestrator usa o modo offline didático.
     """
     api_key = default_store(local_dir=config.root).get("nemotron_api_key")
     if not api_key:
         return None
     try:
-        from ultron.venom.models import router as venom_router  # type: ignore
+        from ultron.venom.models.router import ModelRouter   # type: ignore
+        from ultron.venom.models.provider import (            # type: ignore
+            DegradedProviderError,
+            ModelRequest,
+            ModelTier,
+        )
+        from .nemotron_provider import NemotronProvider
     except Exception as exc:
-        log.warning("router do venom indisponível: %s", exc)
+        log.warning("router/provider do venom indisponível: %s", exc)
         return None
 
     try:
-        provider = venom_router.build_default_provider(
+        provider = NemotronProvider(
             base_url=config.nemotron.base_url,
             api_key=api_key,
             ultra_model=config.nemotron.ultra_model,
             super_model=config.nemotron.super_model,
             timeout_s=config.nemotron.timeout_s,
         )
-    except AttributeError:
-        # implementation detail may differ — fall back to None.
+    except DegradedProviderError as exc:
+        log.warning("não foi possível criar NemotronProvider: %s", exc)
         return None
 
-    r = venom_router.ModelRouter(provider)   # type: ignore[attr-defined]
+    router = ModelRouter(provider)
 
     def call(messages):
-        resp = r.complete(messages=messages)
-        return getattr(resp, "text", str(resp))
+        # messages chega como [{"role": "system", "content": ...}, {"role":"user",...}, ...].
+        system = ""
+        convo = []
+        for m in messages:
+            if m.get("role") == "system" and not system:
+                system = str(m.get("content", ""))
+            else:
+                convo.append({"role": str(m.get("role", "user")),
+                              "content": str(m.get("content", ""))})
+        req = ModelRequest(system=system, messages=tuple(convo))
+        try:
+            resp, _decision = router.complete(req)
+        except DegradedProviderError as exc:
+            log.warning("ModelRouter degradado: %s", exc)
+            return f"[VENOM] Nemotron indisponível no momento: {exc}"
+        return resp.text
 
     return call
 
