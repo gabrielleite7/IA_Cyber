@@ -12,11 +12,13 @@ Mounted by :func:`ultron.server.api_routes.include_all_routes`.
 
 from __future__ import annotations
 
+import json
 import logging
 from functools import lru_cache
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger("venom.routes")
@@ -226,6 +228,62 @@ def create_venom_router() -> APIRouter:
             "content": reply.text,
             "session_id": session_id,
         }
+
+    @router.post("/chat/stream")
+    async def chat_stream(req: ChatRequest) -> StreamingResponse:
+        """Stream the reply token-by-token as Server-Sent Events.
+
+        First SSE frame carries routing metadata (``{"meta": {...}}``), then
+        one ``{"delta": "..."}`` frame per token, and a final ``{"done": ...}``
+        frame. The user message and the full assembled reply are persisted to
+        memory once the stream completes. First token typically arrives in
+        well under a second (vs the whole answer for ``/venom/chat``).
+        """
+        try:
+            orch = _orchestrator()
+        except Exception as exc:  # noqa: BLE001 - surface as clean 503
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+        routed = orch.route_only(req.message, force=_role_from_str(req.agent))
+        mem = _memory()
+        session_id = _ensure_session(req.session_id)
+        if mem.enabled:
+            mem.log_message(
+                session_id=session_id, role="user", agent="", content=req.message
+            )
+
+        async def _events() -> Any:
+            meta = {
+                "agent": routed.role.value,
+                "agent_name": routed.agent_name,
+                "session_id": session_id,
+            }
+            yield f"data: {json.dumps({'meta': meta})}\n\n"
+            chunks: list[str] = []
+            try:
+                async for delta in orch.stream_handle(
+                    req.message, force=_role_from_str(req.agent)
+                ):
+                    chunks.append(delta)
+                    yield f"data: {json.dumps({'delta': delta})}\n\n"
+            except Exception as exc:  # noqa: BLE001 - report mid-stream, keep SSE valid
+                logger.warning("venom chat stream failed: %s", exc)
+                yield f"data: {json.dumps({'error': str(exc)})}\n\n"
+            full = "".join(chunks)
+            if mem.enabled and full:
+                mem.log_message(
+                    session_id=session_id,
+                    role="assistant",
+                    agent=routed.role.value,
+                    content=full,
+                )
+            yield f"data: {json.dumps({'done': True})}\n\n"
+
+        return StreamingResponse(
+            _events(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     @router.post("/broker/check")
     def broker_check(req: CommandRequest) -> dict[str, Any]:

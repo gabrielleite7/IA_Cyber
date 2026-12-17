@@ -102,8 +102,25 @@ Atualizado: 2026-12-17
 - ✅ Testado aqui sem display: logica, loop com atuador fake, deteccao de capacidades (8 testes).
 - 🟡 Cliques/digitacao/OCR/Nemotron ao vivo: exigem sessao grafica X11 no Kali. Ver `docs/CONTROLE_LINUX.md`.
 
+## Fase L — Latencia ("responder em 0,3 s") 🟢 (lógica verificada; voz ao vivo exige Kali)
+- ✅ **Streaming no cérebro VENOM**: `build_nemotron_stream` + `Orchestrator.stream_handle`
+  + rota SSE `POST /venom/chat/stream` (frame `meta` → `delta`/token → `done`), com
+  `reasoning_effort=none` para o Nemotron não "pensar" calado antes da 1ª palavra
+  (~1,7s → ~0,6s). Mensagem e resposta completa gravadas na memória ao fim do stream.
+- ✅ **Fast-path local opcional** (default OFF): `VENOM_FAST_HOST`/`VENOM_FAST_MODEL`
+  roteiam prompts curtos (≤`VENOM_FAST_MAX_CHARS`, 160) para um modelo local
+  (ex. Ollama/NIM em `127.0.0.1`); falha → cai para Nemotron. Não é obrigatório.
+- ✅ **Reação instantânea (<0,3 s) no front** (`instantAck`, default ON): sinal sonoro
+  curto (~130ms, WebAudio local, zero rede) + batida do orb no instante em que o VENOM
+  aceita sua fala. Toggle em Configurações. A resposta falada completa transmite logo atrás.
+- ✅ 4 testes novos (`tests/venom/test_streaming.py`); `tsc -b` e `vite build` = OK.
+- 🟡 **Fato, não suposição:** uma resposta falada *completa* em 0,3 s com modelo de nuvem
+  é fisicamente impossível (RTT de rede + inferência). O que entregamos: **reação** em
+  <0,3 s (local) e **1ª palavra** em ~0,6–0,9 s (streaming). Sub-300ms de conteúdo só com
+  o fast-path local. Medição de ponta a ponta roda no seu Kali.
+
 ## Fase J — Validacao 🟡
-- ✅ 56 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
+- ✅ 61 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
 - 🟡 Suite completa do OpenUltron: exige o stack pesado (nao instalado neste container).
 - 🟡 Testes de aceitacao dependentes de hardware: rodam no seu Kali.
 

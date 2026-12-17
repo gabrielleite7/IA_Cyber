@@ -70,6 +70,7 @@ type Settings = {
   sensitivity: number; // 1 (noisy room) .. 5 (quiet room)
   pauseMs: number; // silence that ends your sentence
   bargeIn: boolean; // talking while Ultron speaks interrupts it
+  instantAck: boolean; // short local cue the instant VENOM accepts your speech (<0.3s, no network)
   orb: 'neural' | 'classic' | 'symbiote'; // neural = v3 particle orb (WebGL), classic = filament web, symbiote = VENOM organic sphere (Three.js)
 };
 
@@ -89,6 +90,7 @@ const DEFAULTS: Settings = {
   sensitivity: 3,
   pauseMs: 1600,
   bargeIn: true,
+  instantAck: true,
   orb: 'symbiote',
 };
 
@@ -453,6 +455,38 @@ export function UltronPage() {
   const orbRef = useRef({ effort: 'easy' as Effort, tools: 0, wakeAt: -Infinity, doneAt: -Infinity, errorAt: -Infinity });
   const orbBeat = useCallback((beat: 'wakeAt' | 'doneAt' | 'errorAt') => {
     orbRef.current[beat] = performance.now();
+  }, []);
+
+  /**
+   * Instant, zero-network acknowledgment the moment VENOM accepts your speech:
+   * a one-off orb wake beat plus a very short synthesized blip. Runs entirely
+   * on the local AudioContext (no request, no model), so the reaction lands in
+   * well under 0.3s while the real spoken answer streams in right behind it.
+   * The full answer from a cloud model cannot arrive that fast; this is the
+   * perceived-latency cue, not the answer.
+   */
+  const instantAck = useCallback(() => {
+    orbRef.current.wakeAt = performance.now();
+    try {
+      const ctx = ctxRef.current ?? new AudioContext();
+      ctxRef.current = ctx;
+      if (ctx.state === 'suspended') void ctx.resume();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      // Two quick rising tones — a crisp "I'm on it" chirp, ~130ms total.
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.11);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    } catch {
+      /* no audio context available (e.g. before a user gesture): orb beat only */
+    }
   }, []);
 
   const ctxRef = useRef<AudioContext | null>(null);
@@ -848,6 +882,9 @@ export function UltronPage() {
       const s = settingsRef.current;
       orbRef.current.effort = 'easy';
       orbRef.current.tools = 0;
+      // Instant, local reaction (<0.3s) before any network: the full spoken
+      // answer from the cloud model streams in right behind this cue.
+      if (s.instantAck) instantAck();
       go('thinking');
       say({ role: 'user', text });
       if (LEARN_VOICE.test(text)) setTour(VOICE);
@@ -1022,7 +1059,7 @@ export function UltronPage() {
       abortRef.current = null;
       resume();
     },
-    [go, orbBeat, playBrowser, playKokoro, resume, say],
+    [go, orbBeat, playBrowser, playKokoro, resume, say, instantAck],
   );
 
   /** Speak a server event (fired reminder, morning brief) without asking the model. */
@@ -1957,6 +1994,11 @@ export function UltronPage() {
             <label className="jv-check">
               <input type="checkbox" checked={settings.bargeIn} onChange={(e) => update({ bargeIn: e.target.checked })} />
               Interrupt Ultron by talking over it (best with headphones)
+            </label>
+
+            <label className="jv-check">
+              <input type="checkbox" checked={settings.instantAck} onChange={(e) => update({ instantAck: e.target.checked })} />
+              {settings.lang === 'pt-BR' ? 'Reação instantânea (<0,3 s): um sinal curto quando o VENOM te ouve' : 'Instant reaction (<0.3s): a short cue the moment VENOM hears you'}
             </label>
 
             <label>
