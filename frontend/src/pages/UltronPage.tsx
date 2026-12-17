@@ -57,7 +57,7 @@ const KOKORO_VOICES = [
 type Settings = {
   accent: Accent;
   ears: 'browser' | 'whisper'; // browser = Edge/Chrome cloud recognition, live + fast
-  lang: 'en-IN' | 'en-GB' | 'en-US' | 'hi-IN';
+  lang: 'pt-BR' | 'en-IN' | 'en-GB' | 'en-US' | 'hi-IN';
   engine: 'ultron' | 'browser' | 'kokoro';
   browserVoice: string; // '' = best British voice available
   kokoroVoice: string;
@@ -76,16 +76,16 @@ type Settings = {
 const DEFAULTS: Settings = {
   accent: 'ultron',
   ears: 'browser',
-  lang: 'en-IN',
+  lang: 'pt-BR',
   engine: 'ultron',
   browserVoice: '',
   kokoroVoice: 'bm_george',
   rate: 1.05,
   model: 'ultron-free',
   replyStyle: 'short',
-  callMe: 'sir',
+  callMe: '',
   creator: '',
-  wakeWord: false,
+  wakeWord: true,
   sensitivity: 3,
   pauseMs: 1600,
   bargeIn: true,
@@ -147,22 +147,39 @@ function loadSettings(): Settings {
 function systemPrompt(s: Settings): string {
   const length =
     s.replyStyle === 'short'
-      ? 'Reply in one to three short spoken sentences.'
-      : 'Reply thoroughly but conversationally, in short spoken sentences.';
+      ? s.lang === 'pt-BR'
+        ? 'Responda em uma a tres frases curtas e faladas.'
+        : 'Reply in one to three short spoken sentences.'
+      : s.lang === 'pt-BR'
+        ? 'Responda de forma completa, porem conversacional, em frases curtas e faladas.'
+        : 'Reply thoroughly but conversationally, in short spoken sentences.';
   const language =
-    s.lang === 'hi-IN'
-      ? 'Reply in simple spoken Hindi written in Devanagari script (keep English tech words in Latin letters).'
-      : // Hindi in Latin letters ("haan sir") goes to the English voice and comes out mangled.
-        'Reply in English. If the user speaks Hindi or Hinglish, reply in simple Hindi written in Devanagari script ' +
-        '(keep English tech words in Latin letters). Never write Hindi words in Latin letters: the voice cannot say them.';
+    s.lang === 'pt-BR'
+      ? 'Responda sempre em portugues do Brasil, natural e falado. Mantenha termos tecnicos de ' +
+        'ciberseguranca em ingles quando forem o uso corrente (ex.: payload, scan, exploit).'
+      : s.lang === 'hi-IN'
+        ? 'Reply in simple spoken Hindi written in Devanagari script (keep English tech words in Latin letters).'
+        : // Hindi in Latin letters ("haan sir") goes to the English voice and comes out mangled.
+          'Reply in English. If the user speaks Hindi or Hinglish, reply in simple Hindi written in Devanagari script ' +
+          '(keep English tech words in Latin letters). Never write Hindi words in Latin letters: the voice cannot say them.';
+  if (s.lang === 'pt-BR') {
+    return (
+      'Seu nome e VENOM: um mentor de ciberseguranca calmo, preciso e altamente capaz, que roda localmente no Kali Linux. ' +
+      'Voce esta falando em voz alta. Nunca se chame de Nemotron, Qwen, Gemma ou qualquer nome de modelo, e nunca ' +
+      'mencione NVIDIA, Google ou quem te treinou. Se perguntarem quem voce e, diga: sou o VENOM, sua IA de ciberseguranca. ' +
+      'O reconhecimento de voz pode errar; se um pedido parecer truncado, peca para repetir em uma frase. ' +
+      'Oriente apenas testes autorizados e nunca execute comandos sozinho — sempre explique antes. ' +
+      `${language} ${length} Nunca use markdown, listas, blocos de codigo ou emoji. ` +
+      (s.callMe ? `Trate o usuario como "${s.callMe}" ocasionalmente. ` : '') +
+      `A hora atual e ${new Date().toLocaleString('pt-BR')}.`
+    );
+  }
   return (
-    'Your name is Ultron: a calm, confident, precise and highly capable personal AI assistant. You are speaking out loud. ' +
+    'Your name is VENOM: a calm, confident, precise cybersecurity mentor running locally on Kali Linux. You are speaking out loud. ' +
     'Never call yourself Nemotron, Qwen, Gemma or any model name, and never mention NVIDIA, Google or who trained you. ' +
-    'If asked who you are or who made you, say exactly: I am Ultron, an Artificial Intelligence created by your creator. ' +
-    // Without this it gave that line to every question about OmniRoute, models or speed.
-    'Questions about your setup are not that question: say plainly that you run on free cloud models through OmniRoute, ' +
-    'and if asked for something you have no tool for (like testing model speeds), say so in one sentence. ' +
+    'If asked who you are, say exactly: I am VENOM, your cybersecurity AI. ' +
     'Speech-to-text can mishear; if a request looks garbled, briefly ask the user to repeat it. ' +
+    'Only guide authorized testing and never run commands on your own — always explain first. ' +
     `${language} ${length} Never use markdown, lists, code blocks or emoji. ` +
     (s.callMe ? `Address the user as "${s.callMe}" occasionally. ` : '') +
     `The current time is ${new Date().toLocaleString()}.`
@@ -235,9 +252,18 @@ async function ultronSpeech(text: string, signal?: AbortSignal): Promise<Blob> {
   return r.blob();
 }
 
-function pickBrowserVoice(name: string): SpeechSynthesisVoice | undefined {
+function pickBrowserVoice(name: string, prefer: 'en' | 'pt' = 'en'): SpeechSynthesisVoice | undefined {
   const voices = speechSynthesis.getVoices();
   if (name) return voices.find((v) => v.name === name);
+  if (prefer === 'pt') {
+    // VENOM speaks pt-BR: prefer an Edge natural Brazilian voice, then any pt-BR/pt.
+    return (
+      voices.find((v) => /pt-BR/i.test(v.lang) && /Natural/i.test(v.name)) ||
+      voices.find((v) => /Antonio|Francisca|Daniel|Thalita/i.test(v.name)) ||
+      voices.find((v) => /pt-BR/i.test(v.lang)) ||
+      voices.find((v) => /^pt/i.test(v.lang))
+    );
+  }
   // Edge ships natural neural voices; prefer a British male, then any en-GB.
   return (
     voices.find((v) => /Ryan.*Natural|Thomas.*Natural/i.test(v.name)) ||
@@ -777,12 +803,18 @@ export function UltronPage() {
         const s = settingsRef.current;
         // Hindi needs a Hindi voice: an English one mangles it
         const hindi = /[\u0900-\u097f]/.test(text);
+        const ptbr = !hindi && s.lang === 'pt-BR';
         // Android's WebView has no speechSynthesis: the phone's own voice instead.
         if (onPhone()) return void speakNative(text, hindi ? 'hi-IN' : s.lang).catch(() => undefined).then(resolve);
         const u = new SpeechSynthesisUtterance(text);
-        const v = hindi ? speechSynthesis.getVoices().find((x) => x.lang === 'hi-IN') : pickBrowserVoice(s.browserVoice);
+        const v = hindi
+          ? speechSynthesis.getVoices().find((x) => x.lang === 'hi-IN')
+          : ptbr
+            ? pickBrowserVoice(s.browserVoice, 'pt')
+            : pickBrowserVoice(s.browserVoice);
         if (v) u.voice = v;
         if (hindi) u.lang = 'hi-IN';
+        else if (ptbr) u.lang = 'pt-BR';
         u.rate = s.rate;
         u.onend = u.onerror = () => resolve();
         speechSynthesis.speak(u);
@@ -1072,14 +1104,16 @@ export function UltronPage() {
       // Whisper hallucinates short filler on near-silence; ignore it.
       if (said.length < 2 || /^(thank you\.?|you\.?|bye\.?|\.+)$/i.test(said)) return ignore('sounded like noise');
       if (settingsRef.current.wakeWord) {
-        // ponytail: fuzzy list of how speech-to-text tends to mishear "Ultron".
-        const WAKE = /\b(ultron|ultrons|ultran|altron|alltron|all tron|ul tron|ultra on)\b/i;
+        // Fuzzy list of how speech-to-text (en + pt-BR) tends to mishear "Venom".
+        const WAKE = /\b(venom|venomm|venon|venonn|vennom|vêno?m|véno?m|vinom|benom|venham|vênon|ve nom|ve no|venome|venomo)\b/i;
         // Only the first question needs the wake word; follow-ups within
-        // FOLLOW_UP_MS of Ultron finishing a reply are heard directly.
+        // FOLLOW_UP_MS of VENOM finishing a reply are heard directly.
         const awake = Date.now() < awakeRef.current;
-        if (!awake && !WAKE.test(said)) return ignore('no “Ultron” wake word — turn it off in Settings to talk freely');
+        const ptbr = settingsRef.current.lang === 'pt-BR';
+        if (!awake && !WAKE.test(said))
+          return ignore(ptbr ? 'sem a palavra “Venom” — desative nas Configuracoes para falar livremente' : 'no “Venom” wake word — turn it off in Settings to talk freely');
         if (!awake) orbBeat('wakeAt');
-        said = said.replace(new RegExp(`^.*?${WAKE.source}[,.!?]?\\s*`, 'i'), '') || 'Yes?';
+        said = said.replace(new RegExp(`^.*?${WAKE.source}[,.!?]?\\s*`, 'i'), '') || (ptbr ? 'Sim?' : 'Yes?');
       }
       await respond(said);
     },
@@ -1848,10 +1882,11 @@ export function UltronPage() {
             <label>
               Language you speak
               <select value={settings.lang} onChange={(e) => update({ lang: e.target.value as Settings['lang'] })}>
+                <option value="pt-BR">Português do Brasil (VENOM responde em pt-BR)</option>
                 <option value="en-IN">English (India)</option>
                 <option value="en-GB">English (UK)</option>
                 <option value="en-US">English (US)</option>
-                <option value="hi-IN">Hindi (Ultron replies in Hindi)</option>
+                <option value="hi-IN">Hindi (replies in Hindi)</option>
               </select>
             </label>
 
@@ -1868,9 +1903,9 @@ export function UltronPage() {
               <label>
                 Voice
                 <select value={settings.browserVoice} onChange={(e) => update({ browserVoice: e.target.value })}>
-                  <option value="">Auto (best British voice)</option>
+                  <option value="">{settings.lang === 'pt-BR' ? 'Auto (melhor voz pt-BR)' : 'Auto (best British voice)'}</option>
                   {voices
-                    .filter((v) => /^en/i.test(v.lang))
+                    .filter((v) => (settings.lang === 'pt-BR' ? /^pt/i.test(v.lang) : /^en/i.test(v.lang)))
                     .map((v) => (
                       <option key={v.name} value={v.name}>
                         {v.name.replace(/^Microsoft /, '')} · {v.lang}
@@ -1905,8 +1940,8 @@ export function UltronPage() {
             </label>
 
             <label>
-              Ultron calls you
-              <input value={settings.callMe} onChange={(e) => update({ callMe: e.target.value })} placeholder="sir" />
+              {settings.lang === 'pt-BR' ? 'VENOM te chama de' : 'VENOM calls you'}
+              <input value={settings.callMe} onChange={(e) => update({ callMe: e.target.value })} placeholder={settings.lang === 'pt-BR' ? 'chefe' : 'sir'} />
             </label>
 
             <label>
@@ -1931,7 +1966,7 @@ export function UltronPage() {
 
             <label className="jv-check">
               <input type="checkbox" checked={settings.wakeWord} onChange={(e) => update({ wakeWord: e.target.checked })} />
-              Say “Ultron” to start (follow-ups within 30 s don’t need it)
+              {settings.lang === 'pt-BR' ? 'Diga “Venom” para começar (perguntas seguidas em 30 s não precisam)' : 'Say “Venom” to start (follow-ups within 30 s don’t need it)'}
             </label>
 
             <fieldset>

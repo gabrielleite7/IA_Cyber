@@ -28,11 +28,16 @@ Atualizado: 2026-12-17
 - ✅ Integracao de shell (`BASH_INTEGRATION`) instalada pelo instalador.
 - ✅ **TEST 6, 7, 8** verificados por testes unitarios.
 
-## Fase E — Voz 🟡
+## Fase E — Voz 🟢
 - ✅ Perfil define `[speech] language = "pt"`; pilha de voz herdada do OpenUltron (faster-whisper/kokoro).
-- 🟡 **TEST 3** (falar pt-BR e ouvir resposta): exige microfone/audio do Kali.
-- ⬜ Wake word "Venom" (hoje "Ultron"): precisa de modelo openWakeWord treinado.
-- ⬜ Trocar STT `tiny.en` → modelo multilingue para pt-BR (ajuste em `ultron_desktop.py`).
+- ✅ HUD em pt-BR por padrao: STT do navegador em pt-BR, persona falada VENOM pt-BR,
+  TTS escolhe voz pt-BR, idioma selecionavel em Configuracoes.
+- ✅ Wake word **"Venom"** (HUD + daemon): regex tolerante a erros de STT (en+pt-BR),
+  ligada por padrao; strip/mensagens em pt-BR. Self-check dos regexes passa.
+- ✅ STT do daemon multilingue para pt-BR: `tiny.en/base.en` → `tiny/base`, idioma e
+  modelo via `VENOM_SPEECH_LANG`/`VENOM_DESKTOP_STT`. Ver `docs/VOZ.md`.
+- 🟡 **TEST 3** (falar e ouvir ao vivo): codigo pronto; validacao exige microfone do Kali.
+- ⬜ (opcional) Modelo openWakeWord dedicado "venom" — exige gravacoes + treino no Kali.
 
 ## Fase F — Esfera simbionte (visual) ✅ (render verificado)
 - ✅ Novo renderer Three.js/WebGL `frontend/src/lib/venomSymbiote.ts`: esfera preta
@@ -42,7 +47,9 @@ Atualizado: 2026-12-17
 - ✅ **TEST 2 verificado por render headless** (Chromium/WebGL): 5 estados
   (idle/listen/thinking/speak/error) em `assets/venom-orb-states.png`; preview
   standalone em `frontend/dev/venom-orb-preview.html`.
-- ⬜ Integrar o componente ao HUD/Tauri e ao nivel de audio ao vivo (follow-up).
+- ✅ Orb simbionte integrado ao HUD como look padrao (`settings.orb = 'symbiote'`),
+  dirigido pela mesma maquina de estados + nivel de audio ao vivo; `three` adicionado,
+  typecheck e build de producao passam.
 
 ## Fase G — Memoria 🟢
 - ✅ Estrutura do vault Obsidian criada pelo instalador (00-PERFIL … 09-INTELLIGENCE).
@@ -77,7 +84,7 @@ Atualizado: 2026-12-17
 |---|---|---|
 | 1 | App inicia no Kali | 🟡 scripts prontos; validar no Kali |
 | 2 | Esfera renderiza e reage | ✅ render headless (5 estados) |
-| 3 | Falar pt-BR / resposta falada | 🟡 exige microfone |
+| 3 | Falar pt-BR / resposta falada | 🟡 pt-BR+wake word "Venom" prontos; validar com microfone |
 | 4 | Nemotron responde pelo backend | 🟡 wiring pronto; exige chave+rede |
 | 5 | Pergunta de ciberseguranca respondida | 🟡 agentes+KB prontos; resposta viva exige Nemotron |
 | 6 | Observador reconhece comando + captura saida | ✅ |

@@ -69,13 +69,21 @@ _HALLUCINATION = re.compile(
 _STOP = re.compile(
     r"^\W*(stop|wait|enough|quiet|shut up|cancel|ruko|bas|chup)\b\W*$", re.I
 )
-# ponytail: speech-to-text spellings of "Ultron"; add more here if it misses you.
-_ULTRON = r"(ultron|ultrons|iron ?tron|iron throne|ultran|ultrin|altron|alltron|all tron|ul tron|ultra on|ultraon|old ron|ultrón)"
-_WAKE_PREFIX = re.compile(r"^\W*(hey|hi|he|okay|ok)?\W*" + _ULTRON + r"\b\W*", re.I)
+# Speech-to-text spellings of "Venom" (en + pt-BR mishearings); add more if it misses you.
+_VENOM = r"(venom|venomm|venon|venonn|vennom|vênom|vénom|vinom|benom|venham|vênon|ve ?nom|venome|venomo|venão)"
+# pt-BR and English greeting prefixes before the wake word (ei/oi/opa | hey/hi/ok).
+_WAKE_PREFIX = re.compile(r"^\W*(ei|oi|opa|ô|hey|hi|he|okay|ok)?\W*" + _VENOM + r"\b\W*", re.I)
 _WAKE_ANY = re.compile(
-    r"\b" + _ULTRON + r"\b", re.I
-)  # detection: "Ultron" anywhere in the burst
-_STT_HINTS = "Ultron, bug bounty, recon, scope, findings, Telegram, Gmail, calendar, reminder, YouTube, Chrome."
+    r"\b" + _VENOM + r"\b", re.I
+)  # detection: "Venom" anywhere in the burst
+# Language the desktop ears transcribe in (pt by default for VENOM); override with env.
+_SPEECH_LANG = (os.environ.get("VENOM_SPEECH_LANG") or "pt").strip().lower()
+_STT_HINTS = (
+    "Venom, pentest, scan, exploit, payload, recon, escopo, vulnerabilidade, nmap, "
+    "metasploit, relatório, Kali, Linux, terminal, permissão."
+    if _SPEECH_LANG.startswith("pt")
+    else "Venom, pentest, scan, exploit, payload, recon, scope, findings, nmap, metasploit, report, Kali, Linux, terminal."
+)
 _VIRTUAL = re.compile(
     r"virtual|oculus|vad|stereo mix|sound mapper|hands-free|cable|voicemeeter", re.I
 )
@@ -559,11 +567,16 @@ class Ears:
     def _models(self):
         from faster_whisper import WhisperModel
 
-        # No ready-made offline "Ultron" detector exists, so a tiny Whisper model checks the
-        # first moment of every burst of speech (~0.3 s on an idle CPU), then base.en hears the rest.
-        wake = WhisperModel("tiny.en", device="cpu", compute_type="int8", cpu_threads=2)
+        # No ready-made offline "Venom" detector exists, so a tiny Whisper model checks the
+        # first moment of every burst of speech (~0.3 s on an idle CPU), then a larger model
+        # hears the rest. English-only (.en) models are faster but can't hear pt-BR, so for any
+        # non-English language we fall back to the multilingual variants.
+        ptbr = not _SPEECH_LANG.startswith("en")
+        wake_model = "tiny" if ptbr else "tiny.en"
+        stt_default = "base" if ptbr else "base.en"
+        wake = WhisperModel(wake_model, device="cpu", compute_type="int8", cpu_threads=2)
         stt = WhisperModel(
-            os.environ.get("ULTRON_DESKTOP_STT", "base.en"),
+            os.environ.get("VENOM_DESKTOP_STT") or os.environ.get("ULTRON_DESKTOP_STT") or stt_default,
             device="cpu",
             compute_type="int8",
         )
@@ -573,9 +586,9 @@ class Ears:
     def burst_text(wake, audio: np.ndarray) -> str:
         segs, _ = wake.transcribe(
             audio,
-            language="en",
+            language=_SPEECH_LANG,
             beam_size=1,
-            hotwords="Ultron",
+            hotwords="Venom",
             without_timestamps=True,
         )
         heard = " ".join(seg.text for seg in segs)
@@ -716,11 +729,11 @@ class Ears:
         # ("bug boundary"). For more accuracy set ULTRON_DESKTOP_STT=small (about 4x slower on CPU).
         segs, _ = stt.transcribe(
             audio,
-            language="en",
+            language=_SPEECH_LANG,
             beam_size=5,
             vad_filter=True,
             initial_prompt=_STT_HINTS,
-            hotwords=os.environ.get("ULTRON_STT_HOTWORDS", "").strip() or None,
+            hotwords=(os.environ.get("VENOM_STT_HOTWORDS") or os.environ.get("ULTRON_STT_HOTWORDS") or "").strip() or None,
         )
         text = " ".join(seg.text for seg in segs).strip()
         text = _WAKE_PREFIX.sub("", text).strip()
@@ -1336,13 +1349,13 @@ def main() -> None:
 if __name__ == "__main__":
     if "--check" in sys.argv:  # quick self-check, no mic or tray
         assert (
-            _WAKE_PREFIX.sub("", "Hey Ultron, what's the time?").strip()
-            == "what's the time?"
+            _WAKE_PREFIX.sub("", "Ei Venom, que horas são?").strip()
+            == "que horas são?"
         )
         assert (
-            _WAKE_PREFIX.match(" He Ultron")
-            and _WAKE_PREFIX.match("Altron.")
-            and not _WAKE_PREFIX.match("Ultraviolet light")
+            _WAKE_PREFIX.match(" Hey Venom")
+            and _WAKE_PREFIX.match("Venon.")
+            and not _WAKE_PREFIX.match("Venezuela")
         )
         assert _HALLUCINATION.match("Thank you.") and not _HALLUCINATION.match(
             "thank you for the help"
