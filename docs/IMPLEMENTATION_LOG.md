@@ -34,9 +34,15 @@ Atualizado: 2026-12-17
 - ⬜ Wake word "Venom" (hoje "Ultron"): precisa de modelo openWakeWord treinado.
 - ⬜ Trocar STT `tiny.en` → modelo multilingue para pt-BR (ajuste em `ultron_desktop.py`).
 
-## Fase F — Esfera (visual) 🟡
-- 🟡 Esfera 3D herdada (Three.js) renderiza e reage a estado/audio — **TEST 2** verificavel por screenshot no Kali/navegador.
-- ⬜ Reskin para simbionte organico preto (follow-up de polimento visual).
+## Fase F — Esfera simbionte (visual) ✅ (render verificado)
+- ✅ Novo renderer Three.js/WebGL `frontend/src/lib/venomSymbiote.ts`: esfera preta
+  glossy com displacement por ruido simplex 3D, normais analiticas (superficie
+  liquida), tentaculos, fresnel colorido por estado e reatividade a audio.
+- ✅ Reusa a maquina de estados existente (`orbStates.ts`) — nao a reescreve.
+- ✅ **TEST 2 verificado por render headless** (Chromium/WebGL): 5 estados
+  (idle/listen/thinking/speak/error) em `assets/venom-orb-states.png`; preview
+  standalone em `frontend/dev/venom-orb-preview.html`.
+- ⬜ Integrar o componente ao HUD/Tauri e ao nivel de audio ao vivo (follow-up).
 
 ## Fase G — Memoria 🟡
 - ✅ Estrutura do vault Obsidian criada pelo instalador (00-PERFIL … 09-INTELLIGENCE).
@@ -61,7 +67,7 @@ Atualizado: 2026-12-17
 | # | Descricao | Status |
 |---|---|---|
 | 1 | App inicia no Kali | 🟡 scripts prontos; validar no Kali |
-| 2 | Esfera renderiza e reage | 🟡 herdada; screenshot no Kali |
+| 2 | Esfera renderiza e reage | ✅ render headless (5 estados) |
 | 3 | Falar pt-BR / resposta falada | 🟡 exige microfone |
 | 4 | Nemotron responde pelo backend | 🟡 wiring pronto; exige chave+rede |
 | 5 | Pergunta de ciberseguranca respondida | 🟡 agentes+KB prontos; resposta viva exige Nemotron |

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><style>html,body{margin:0;background:#05060a;overflow:hidden}#c{width:512px;height:512px;display:block}</style></head>
+<body>
+<canvas id="c" width="512" height="512"></canvas>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+try {
+const THREE = await import('three');
+
+const PARAM_NAMES=['morph','ring','spin','flow','fire','pulse','heat','ember','ripple','glitch','bright','core','effort','energy','flush','scatter'];
+const PI=Object.fromEntries(PARAM_NAMES.map((n,i)=>[n,i]));
+const ORB_PARAMS={
+ idle:[0,0,.35,.10,.10,.5,0,0,0,0,.85,.15,0,.05,0,0],
+ listen:[.08,0,.45,.20,.20,.8,.05,0,1,0,1.0,.30,0,.20,0,.12],
+ normal:[.70,0,1.0,.60,.50,1.6,.35,.15,0,0,1.10,.50,2,.55,0,0],
+ hard:[1.0,0,2.0,1.1,.97,2.8,.95,1.0,0,0,1.30,1.0,3,.80,0,0],
+ speak:[.62,0,.80,.50,.60,1.6,.30,.10,0,0,1.15,.60,0,.60,0,0],
+ success:[.04,0,.60,.30,.30,1.0,.20,0,0,0,1.30,.70,0,.80,.60,0],
+ error:[.20,0,.20,.10,.05,.3,0,0,0,1,.70,.10,0,0,0,1],
+};
+const STATE_RIM={idle:[.10,.80,.55],listen:[.15,.70,1.0],normal:[.55,.55,1.0],hard:[.80,.30,1.0],speak:[.20,1.0,.60],success:[.20,1.0,.45],error:[1.0,.18,.20]};
+
+const VERT=`
+uniform float uTime,uAudio,uMorph,uPulse,uGlitch;
+varying vec3 vNormalW,vPos; varying float vDisp;
+vec4 permute(vec4 x){return mod(((x*34.0)+1.0)*x,289.0);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+float snoise(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1.0,2.0);
+ vec3 i=floor(v+dot(v,C.yyy));vec3 x0=v-i+dot(i,C.xxx);
+ vec3 g=step(x0.yzx,x0.xyz);vec3 l=1.0-g;vec3 i1=min(g.xyz,l.zxy);vec3 i2=max(g.xyz,l.zxy);
+ vec3 x1=x0-i1+C.xxx;vec3 x2=x0-i2+C.yyy;vec3 x3=x0-D.yyy;i=mod(i,289.0);
+ vec4 p=permute(permute(permute(i.z+vec4(0.0,i1.z,i2.z,1.0))+i.y+vec4(0.0,i1.y,i2.y,1.0))+i.x+vec4(0.0,i1.x,i2.x,1.0));
+ float n_=1.0/7.0;vec3 ns=n_*D.wyz-D.xzx;vec4 j=p-49.0*floor(p*ns.z*ns.z);
+ vec4 x_=floor(j*ns.z);vec4 y_=floor(j-7.0*x_);vec4 x=x_*ns.x+ns.yyyy;vec4 y=y_*ns.x+ns.yyyy;vec4 h=1.0-abs(x)-abs(y);
+ vec4 b0=vec4(x.xy,y.xy);vec4 b1=vec4(x.zw,y.zw);vec4 s0=floor(b0)*2.0+1.0;vec4 s1=floor(b1)*2.0+1.0;vec4 sh=-step(h,vec4(0.0));
+ vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy;vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+ vec3 p0=vec3(a0.xy,h.x);vec3 p1=vec3(a0.zw,h.y);vec3 p2=vec3(a1.xy,h.z);vec3 p3=vec3(a1.zw,h.w);
+ vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));p0*=norm.x;p1*=norm.y;p2*=norm.z;p3*=norm.w;
+ vec4 m=max(0.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0);m=m*m;
+ return 42.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));}
+float dispAt(vec3 P){float t=uTime*(0.3+uPulse*0.5);
+ float base=snoise(P*1.6+vec3(0.0,t,0.0));
+ float ridge=pow(abs(snoise(P*3.2-vec3(t*0.7))),1.5);
+ float tentacle=smoothstep(0.55,1.0,ridge)*(0.35+0.65*uMorph);
+ float glitch=uGlitch*0.25*snoise(P*8.0+uTime*9.0);
+ return base*(0.12+0.10*uMorph)+tentacle+glitch;}
+void main(){vec3 n=normalize(normal);
+ float breathe=0.04*sin(uTime*(1.0+uPulse*3.0))+uAudio*0.35;
+ vec3 t1=normalize(cross(n, abs(n.y)<0.99?vec3(0.0,1.0,0.0):vec3(1.0,0.0,0.0)));
+ vec3 t2=cross(n,t1);float e=0.02;
+ vec3 A=position+n*(dispAt(position)+breathe);
+ vec3 B=(position+t1*e)+n*(dispAt(position+t1*e)+breathe);
+ vec3 C=(position+t2*e)+n*(dispAt(position+t2*e)+breathe);
+ vec3 nd=normalize(cross(B-A,C-A));if(dot(nd,n)<0.0)nd=-nd;
+ vDisp=dispAt(position)+breathe;
+ vec4 world=modelMatrix*vec4(A,1.0);vPos=world.xyz;
+ vNormalW=normalize(mat3(modelMatrix)*nd);gl_Position=projectionMatrix*viewMatrix*world;}`;
+const FRAG=`precision highp float;uniform float uTime,uBright,uCore;uniform vec3 uRim;
+varying vec3 vNormalW,vPos;varying float vDisp;
+void main(){vec3 N=normalize(vNormalW);vec3 V=normalize(cameraPosition-vPos);
+ float fres=pow(1.0-clamp(dot(N,V),0.0,1.0),2.4);
+ vec3 L=normalize(vec3(0.6,0.9,0.7));float spec=pow(max(dot(reflect(-L,N),V),0.0),48.0);
+ vec3 base=vec3(0.015);vec3 rim=uRim*fres*uBright;
+ vec3 glow=uRim*uCore*0.5*smoothstep(0.2,-0.4,vDisp);
+ vec3 col=base+rim+glow+vec3(spec)*0.6;gl_FragColor=vec4(col,1.0);}`;
+
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+renderer.setPixelRatio(1);renderer.setSize(512,512,false);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(45,1,0.1,100);camera.position.set(0,0,3.4);
+const U={uTime:{value:0},uAudio:{value:0},uMorph:{value:0},uPulse:{value:.5},uGlitch:{value:0},
+ uRim:{value:new THREE.Color(STATE_RIM.idle[0],STATE_RIM.idle[1],STATE_RIM.idle[2])},uBright:{value:.85},uCore:{value:.15}};
+const geo=new THREE.IcosahedronGeometry(1,7);
+const mat=new THREE.ShaderMaterial({uniforms:U,vertexShader:VERT,fragmentShader:FRAG});
+const mesh=new THREE.Mesh(geo,mat);scene.add(mesh);
+function setState(name){const v=ORB_PARAMS[name];U.uMorph.value=v[PI.morph];U.uPulse.value=v[PI.pulse];
+ U.uGlitch.value=v[PI.glitch];U.uBright.value=v[PI.bright];U.uCore.value=v[PI.core];
+ U.uRim.value.setRGB(STATE_RIM[name][0],STATE_RIM[name][1],STATE_RIM[name][2]);
+ U.uAudio.value = name==='speak'?0.5 : name==='listen'?0.25 : 0;}
+window.venomSetState=(n)=>setState(n);
+window.venomAdvance=(t)=>{U.uTime.value=t;mesh.rotation.y=t*0.3;renderer.render(scene,camera);};
+setState('idle');window.venomAdvance(2.0);
+window.__ready=true;
+} catch(e){ window.__err=String(e&&e.stack||e); }
+</script>
+</body>
+</html>
