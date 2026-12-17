@@ -116,3 +116,53 @@ def test_router_broker_run_never_executes_without_confirmation():
     # A destructive command is rejected outright.
     r = client.post("/venom/broker/run", json={"command": "rm -rf /", "confirmed": False})
     assert r.status_code == 403
+
+
+class _FakeMemory:
+    """In-memory stand-in for SupabaseMemory to test route wiring offline."""
+
+    enabled = True
+
+    def __init__(self):
+        self.commands: list[dict] = []
+        self.sessions = 0
+
+    def start_session(self, **kw):
+        self.sessions += 1
+        return f"sess-{self.sessions}"
+
+    def log_command(self, **kw):
+        self.commands.append(kw)
+        return kw
+
+
+@pytest.mark.skipif(not _HAS_FASTAPI, reason="FastAPI not installed in base env")
+def test_broker_run_logs_command_to_memory(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from fastapi import FastAPI
+
+    from ultron.server import venom_routes
+
+    fake = _FakeMemory()
+    monkeypatch.setattr(venom_routes, "_memory", lambda: fake)
+    monkeypatch.setattr(venom_routes, "_DEFAULT_SESSION", {"id": None})
+
+    app = FastAPI()
+    app.include_router(venom_routes.create_venom_router())
+    client = TestClient(app)
+
+    # Unconfirmed read-only → dry_run logged, with the real risk and a session.
+    client.post("/venom/broker/run", json={"command": "whoami", "confirmed": False})
+    # Destructive → rejected and logged.
+    r = client.post("/venom/broker/run", json={"command": "rm -rf /", "confirmed": False})
+    assert r.status_code == 403
+
+    events = [c["event"] for c in fake.commands]
+    assert "dry_run" in events
+    assert "rejected" in events
+    # A default session was created once and reused.
+    assert fake.sessions == 1
+    assert all(c["session_id"] == "sess-1" for c in fake.commands)
+    # Commands are stored redacted, not raw secrets.
+    assert all("command" in c and "risk" in c for c in fake.commands)

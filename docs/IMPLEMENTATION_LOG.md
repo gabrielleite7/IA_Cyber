@@ -73,9 +73,14 @@ Atualizado: 2026-12-17
   Broker via HTTP nunca executa comando sem `confirmed=true`; destrutivo → 403.
 - ✅ Demo end-to-end offline: `scripts/demo_venom.py` (roteamento → chat →
   broker → analise → relatorio → memoria; usa stub quando sem chave NIM).
+- ✅ Memoria ligada automaticamente: `/venom/chat` grava mensagens e devolve
+  `session_id` (cria sessao padrao sob demanda); `/venom/broker/run` registra
+  cada comando (dry_run/exec_done/rejected/needs_confirmation) com risco e
+  redacao de segredos; `/venom/report` persiste findings quando ha `session_id`.
+  Recuperacao: `GET /venom/sessions/{id}/messages` e `/findings`.
 
 ## Fase J — Validacao 🟡
-- ✅ 45 testes unitarios da camada VENOM passando aqui (2 de rota pulam sem FastAPI).
+- ✅ 48 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
 - 🟡 Suite completa do OpenUltron: exige o stack pesado (nao instalado neste container).
 - 🟡 Testes de aceitacao dependentes de hardware: rodam no seu Kali.
 

@@ -58,6 +58,7 @@ class ReportRequest(BaseModel):
     scope: str
     tools: list[str] = Field(default_factory=list)
     findings: list[FindingIn] = Field(default_factory=list)
+    session_id: str | None = None   # when set + memory on, findings are persisted
 
 
 class SessionRequest(BaseModel):
@@ -82,6 +83,29 @@ def _memory() -> Any:
     from ultron.venom.memory import load_memory
 
     return load_memory()
+
+
+# Holds the process-wide fallback session id, created lazily on first use so
+# chats/commands without an explicit session_id still group under one session.
+_DEFAULT_SESSION: dict[str, str | None] = {"id": None}
+
+
+def _ensure_session(explicit: str | None) -> str | None:
+    """Return the session id to attach memory rows to.
+
+    Uses the caller's explicit id when given; otherwise lazily creates (once)
+    a default session. Returns None when memory is disabled.
+    """
+    if explicit:
+        return explicit
+    mem = _memory()
+    if not mem.enabled:
+        return None
+    if _DEFAULT_SESSION["id"] is None:
+        _DEFAULT_SESSION["id"] = mem.start_session(
+            title="Sessao VENOM (automatica)", scope="default"
+        )
+    return _DEFAULT_SESSION["id"]
 
 
 def _role_from_str(name: str | None):
@@ -184,12 +208,13 @@ def create_venom_router() -> APIRouter:
         reply = orch.handle(req.message, force=_role_from_str(req.agent))
 
         mem = _memory()
+        session_id = _ensure_session(req.session_id)
         if mem.enabled:
             mem.log_message(
-                session_id=req.session_id, role="user", agent="", content=req.message
+                session_id=session_id, role="user", agent="", content=req.message
             )
             mem.log_message(
-                session_id=req.session_id,
+                session_id=session_id,
                 role="assistant",
                 agent=reply.role.value,
                 content=reply.text,
@@ -199,6 +224,7 @@ def create_venom_router() -> APIRouter:
             "agent_name": reply.agent_name,
             "routed_by": reply.routed_by,
             "content": reply.text,
+            "session_id": session_id,
         }
 
     @router.post("/broker/check")
@@ -227,7 +253,24 @@ def create_venom_router() -> APIRouter:
             AuthorizationRequired,
             CommandRejected,
             ExecutionBroker,
+            _redact,
+            classify,
         )
+
+        mem = _memory()
+        session_id = _ensure_session(req.session_id)
+        cls = classify(req.command)
+        redacted = _redact(req.command)
+
+        def _log(event: str, exit_code: int | None = None) -> None:
+            if mem.enabled:
+                mem.log_command(
+                    session_id=session_id,
+                    command=redacted,
+                    risk=cls.risk.value,
+                    event=event,
+                    exit_code=exit_code,
+                )
 
         broker = ExecutionBroker(require_confirmation=True)
         try:
@@ -236,21 +279,13 @@ def create_venom_router() -> APIRouter:
                 req.command, confirmed=req.confirmed, dry_run=not req.confirmed
             )
         except CommandRejected as exc:
+            _log("rejected")
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except AuthorizationRequired as exc:
+            _log("needs_confirmation")
             raise HTTPException(status_code=428, detail=str(exc)) from exc
 
-        mem = _memory()
-        if mem.enabled and req.confirmed:
-            from ultron.venom.kali.broker import _redact  # noqa: PLC0415
-
-            mem.log_command(
-                session_id=req.session_id,
-                command=_redact(req.command),
-                risk="",
-                event="exec_done",
-                exit_code=result.exit_code,
-            )
+        _log("exec_done" if req.confirmed else "dry_run", exit_code=result.exit_code)
         return {
             "executed": req.confirmed,
             "command": result.command,
@@ -295,6 +330,9 @@ def create_venom_router() -> APIRouter:
             return Severity.INFORMATIVA
 
         rpt = Report(title=req.title, scope=req.scope, tools=list(req.tools))
+        mem = _memory()
+        session_id = _ensure_session(req.session_id) if req.session_id else None
+        persisted = 0
         for f in req.findings:
             rpt.add_finding(
                 Finding(
@@ -307,7 +345,17 @@ def create_venom_router() -> APIRouter:
                     remediation=f.remediation,
                 )
             )
-        return {"markdown": rpt.to_markdown()}
+            if mem.enabled and session_id:
+                mem.log_finding(
+                    session_id=session_id,
+                    title=f.title,
+                    severity=_sev(f.severity).value,
+                    verified=f.verified,
+                    description=f.description,
+                    evidence=f.evidence,
+                )
+                persisted += 1
+        return {"markdown": rpt.to_markdown(), "session_id": session_id, "persisted_findings": persisted}
 
     @router.get("/sessions")
     def list_sessions() -> dict[str, Any]:
@@ -326,5 +374,19 @@ def create_venom_router() -> APIRouter:
             )
         sid = mem.start_session(title=req.title, operator=req.operator, scope=req.scope)
         return {"session_id": sid}
+
+    @router.get("/sessions/{session_id}/messages")
+    def session_messages(session_id: str) -> dict[str, Any]:
+        mem = _memory()
+        if not mem.enabled:
+            return {"enabled": False, "messages": []}
+        return {"enabled": True, "messages": mem.session_messages(session_id)}
+
+    @router.get("/sessions/{session_id}/findings")
+    def session_findings(session_id: str) -> dict[str, Any]:
+        mem = _memory()
+        if not mem.enabled:
+            return {"enabled": False, "findings": []}
+        return {"enabled": True, "findings": mem.session_findings(session_id)}
 
     return router
