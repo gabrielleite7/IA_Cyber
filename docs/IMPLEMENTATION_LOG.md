@@ -115,6 +115,27 @@ Atualizado: 2026-12-17
 - 🟡 Tool-calling nativo e ingestao ativa de conhecimento (CVE/MITRE) ficam para as
   proximas fases.
 
+## Fase O — Obsidian vault + pollers + pgvector + orb-states ✅
+- ✅ `src/ultron/venom/kali/obsidian.py`: writer stdlib-only para o cofre Markdown,
+  com as 11 pastas pedidas no prompt (00-PERFIL ... 10-PROJECTS), slugify com
+  normalizacao ASCII, frontmatter YAML flat, escrita atomica (tempfile+os.replace)
+  e scrub defensivo de credenciais em titulo/corpo/frontmatter.
+- ✅ `src/ultron/venom/kali/pollers.py`: `Poller` abstrato transport-agnostico
+  + `NvdCvePoller`, `GhsaPoller`, `CisaKevPoller`. HTTP e' injetado via `Fetcher`
+  callable, parsers sao defensivos e sanitizam todo texto externo antes de persistir.
+  `PollResult` reporta fetched/ingested/refreshed/errors sem quebrar o loop.
+- ✅ `supabase/migrations/0002_venom_knowledge.sql`: tabela `venom_knowledge` com
+  dedup por digest SHA-256 (UNIQUE), indices para cve/source/retrieved_at + FTS
+  em portugues; esqueleto opcional de `venom_knowledge_embed` com pgvector
+  (comentado — requer `create extension vector` explicito).
+- ✅ `src/ultron/venom/orb_states.py` (Fase 7): catalogo tipado mapeando cada
+  `EmotionalState` do VCOS a parametros de animacao (rotation_speed,
+  deformation_amp, tentacle_activity, hue_shift, pulse_hz, tags) que o
+  Three.js consome. Fallback de idle para estados futuros nao-mapeados.
+- ✅ Testes novos: `test_obsidian_pollers.py` (14), `test_orb_states.py` (4).
+- 🟡 Pollers ao vivo e migracao pgvector aplicada: dependem de rede e Supabase
+  na infra do Gabriel.
+
 ## Fase N — Knowledge Acquisition (ingestao passiva, provenance-aware) ✅
 - ✅ `src/ultron/venom/kali/knowledge.py`: `KnowledgeItem` (frozen; source,
   subject, title, content, url, cve_id, attack_id, published_at, retrieved_at,
@@ -166,7 +187,7 @@ Atualizado: 2026-12-17
   o fast-path local. Medição de ponta a ponta roda no seu Kali.
 
 ## Fase J — Validacao 🟡
-- ✅ 79 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
+- ✅ 93 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
 - 🟡 Suite completa do OpenUltron: exige o stack pesado (nao instalado neste container).
 - 🟡 Testes de aceitacao dependentes de hardware: rodam no seu Kali.
 
