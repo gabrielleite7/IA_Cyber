@@ -1355,6 +1355,14 @@ def include_all_routes(app) -> None:
     except Exception:
         logger.debug("WebSocket bridge not available", exc_info=True)
 
+    # VENOM cybersecurity layer (additive; never blocks app startup).
+    try:
+        from ultron.server.venom_routes import create_venom_router  # noqa: PLC0415
+
+        app.include_router(create_venom_router())
+    except Exception:
+        logger.debug("VENOM routes not available", exc_info=True)
+
 
 __all__ = [
     "include_all_routes",

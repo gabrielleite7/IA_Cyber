@@ -44,22 +44,31 @@ Atualizado: 2026-12-17
   standalone em `frontend/dev/venom-orb-preview.html`.
 - ⬜ Integrar o componente ao HUD/Tauri e ao nivel de audio ao vivo (follow-up).
 
-## Fase G — Memoria 🟡
+## Fase G — Memoria 🟢
 - ✅ Estrutura do vault Obsidian criada pelo instalador (00-PERFIL … 09-INTELLIGENCE).
-- 🟡 **TEST 9/10/11** (Supabase/Obsidian/progresso): base presente; conexao Supabase exige projeto/credenciais.
-- ⬜ Migrations Supabase dedicadas ao VENOM (schema de ciberseguranca/aprendizagem).
+- ✅ Migrations Supabase dedicadas ao VENOM: `supabase/migrations/0001_venom_memory.sql`
+  (sessions, messages, findings, commands; RLS habilitado).
+- ✅ Cliente de memoria stdlib-only (`src/ultron/venom/memory/supabase_memory.py`,
+  PostgREST via urllib, graceful no-op sem credenciais; chave nunca logada).
+- 🟡 **TEST 9/10/11**: cliente + schema prontos; conexao exige projeto/credenciais no Kali.
 
 ## Fase H — Especializacao em ciberseguranca ✅
 - ✅ Base de conhecimento das 15 ferramentas exigidas.
 - ✅ 8 agentes especializados (orquestrador, pentest, red, blue, linux, rede, relatorio, coach).
 - ✅ Motor de aprendizagem: sequencia CONCEITO→…→RELATORIO embutida nos prompts/coach.
 
-## Fase I — Integracao 🟡
+## Fase I — Integracao 🟢
 - ✅ Camada VENOM integrada ao motor base por adaptador.
-- 🟡 Exposicao das rotas VENOM no servidor FastAPI — follow-up.
+- ✅ Rotas VENOM expostas no FastAPI (`src/ultron/server/venom_routes.py`,
+  montadas em `include_all_routes`, guardadas contra falha de import):
+  `/venom/health`, `/agents`, `/tools[/{name}]`, `/chat`, `/broker/check`,
+  `/broker/run`, `/analyze`, `/report`, `/sessions`.
+  Broker via HTTP nunca executa comando sem `confirmed=true`; destrutivo → 403.
+- ✅ Demo end-to-end offline: `scripts/demo_venom.py` (roteamento → chat →
+  broker → analise → relatorio → memoria; usa stub quando sem chave NIM).
 
 ## Fase J — Validacao 🟡
-- ✅ 39 testes unitarios da camada VENOM passando aqui.
+- ✅ 45 testes unitarios da camada VENOM passando aqui (2 de rota pulam sem FastAPI).
 - 🟡 Suite completa do OpenUltron: exige o stack pesado (nao instalado neste container).
 - 🟡 Testes de aceitacao dependentes de hardware: rodam no seu Kali.
 
@@ -74,7 +83,7 @@ Atualizado: 2026-12-17
 | 6 | Observador reconhece comando + captura saida | ✅ |
 | 7 | Explica comando + proximos passos | ✅ |
 | 8 | Broker aplica regras de permissao | ✅ |
-| 9 | Supabase armazena/recupera | 🟡 exige projeto |
+| 9 | Supabase armazena/recupera | 🟡 cliente+schema prontos; exige projeto/credenciais |
 | 10 | Notas Obsidian criar/recuperar | 🟡 vault criado; sync e follow-up |
 | 11 | Motor de aprendizagem lembra exercicio | 🟡 base presente |
 | 12 | Relatorio Markdown estruturado | ✅ |
