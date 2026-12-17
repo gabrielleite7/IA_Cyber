@@ -102,6 +102,52 @@ Atualizado: 2026-12-17
 - ✅ Testado aqui sem display: logica, loop com atuador fake, deteccao de capacidades (8 testes).
 - 🟡 Cliques/digitacao/OCR/Nemotron ao vivo: exigem sessao grafica X11 no Kali. Ver `docs/CONTROLE_LINUX.md`.
 
+## Fase K — VCOS (orquestrador cognitivo) ✅
+- ✅ `src/ultron/venom/vcos.py`: `VenomCore` unifica persona + orchestrator + memoria.
+  Recupera as ultimas N trocas da sessao antes de responder (recall), persiste o turno
+  inteiro (user + assistant), e deriva um estado emocional (`EmotionalState`) a partir
+  do agente roteado (analytical/concerned/curious/...).
+- ✅ Rota `/venom/chat` (nao-streaming) passa a usar o VCOS. Mantem os campos anteriores
+  (`agent`, `agent_name`, `routed_by`, `content`, `session_id`) e expoe `state`,
+  `recalled_turns` e `memory_used` para a orb refletir o estado real.
+- ✅ 8 testes novos (`tests/venom/test_vcos.py`): recall sem/com memoria, persistencia,
+  restauracao da persona entre turnos, sessao default reusada, `force` agent.
+- 🟡 Tool-calling nativo e ingestao ativa de conhecimento (CVE/MITRE) ficam para as
+  proximas fases.
+
+## Fase N — Knowledge Acquisition (ingestao passiva, provenance-aware) ✅
+- ✅ `src/ultron/venom/kali/knowledge.py`: `KnowledgeItem` (frozen; source,
+  subject, title, content, url, cve_id, attack_id, published_at, retrieved_at,
+  reliability, tags, digest SHA-256), `KnowledgeStore` com dedup por digest e
+  resolucao de conflito pelo `retrieved_at` mais recente, `Reliability` enum
+  (OFFICIAL/REPUTABLE/COMMUNITY/UNKNOWN) e `sanitize_external_text()` (tira
+  caracteres zero-width/BIDI e cap de 128 KiB por item — defesa contra prompt
+  injection e flood de dados externos).
+- ✅ Extracao automatica de identificadores CVE-YYYY-NNNN e ATT&CK T#### a partir
+  do conteudo quando o feed nao os informar.
+- ✅ Buscas determinaticas `all()`/`by_cve()`/`by_source()`/`search()` para o
+  front consumir. Semantica (pgvector) fica para um PR posterior.
+- ✅ 6 testes novos (`tests/venom/test_knowledge.py`): ingest, dedup direcional,
+  imutabilidade, extracao de IDs, sanitize + cap de bytes, buscas determinaticas.
+- 🟡 Pollers (NVD/CISA/MITRE/GHSA) e wiring com RAG dependem do backend/Supabase ao
+  vivo — proximos PRs.
+
+## Fase M — Live Terminal Intelligence (investigacao continua) ✅
+- ✅ `src/ultron/venom/kali/investigation.py`: `Investigation`, `Phase`, `Finding`,
+  `TimelineEntry` e `redact_secrets()`. Mantem o contexto de uma investigacao entre
+  comandos observados: objetivo, escopo, fase (recon → enumeracao → vuln → exploracao
+  → pos → reporting; defensivo: triage → containment → remediation → reporting),
+  alvos extraidos (IPv4/FQDN), ferramentas usadas, findings e timeline.
+- ✅ Promocao de fase monotonica por categoria do KB; nunca retrocede.
+- ✅ Redacao defensiva de credenciais em `command`/`evidence` antes de qualquer
+  log ou retorno (padroes `--password`/`-p`/`--token`/`KEY=`/`Bearer`/hex/base64 longo).
+- ✅ `recommend_next()` deterministico, alimentado pelo `next_steps` do KB da
+  ultima ferramenta observada e por sugestoes genericas da fase atual.
+- ✅ 7 testes novos (`tests/venom/test_investigation.py`): promocao de fase, nao-regressao,
+  extracao de alvos, redacao de secrets em timeline/findings, finished-only.
+- 🟡 Rotas HTTP `/venom/investigation/*` ficam para um PR seguinte; o modulo ja e
+  importavel/testavel e pode ser consumido pelo VCOS.
+
 ## Fase L — Latencia ("responder em 0,3 s") 🟢 (lógica verificada; voz ao vivo exige Kali)
 - ✅ **Streaming no cérebro VENOM**: `build_nemotron_stream` + `Orchestrator.stream_handle`
   + rota SSE `POST /venom/chat/stream` (frame `meta` → `delta`/token → `done`), com
@@ -120,7 +166,7 @@ Atualizado: 2026-12-17
   o fast-path local. Medição de ponta a ponta roda no seu Kali.
 
 ## Fase J — Validacao 🟡
-- ✅ 61 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
+- ✅ 79 testes unitarios da camada VENOM passando aqui (3 de rota pulam sem FastAPI).
 - 🟡 Suite completa do OpenUltron: exige o stack pesado (nao instalado neste container).
 - 🟡 Testes de aceitacao dependentes de hardware: rodam no seu Kali.
 

@@ -87,6 +87,19 @@ def _memory() -> Any:
     return load_memory()
 
 
+@lru_cache(maxsize=1)
+def _vcos() -> Any:
+    """Build the VCOS coordinator once (VENOM Cognitive Operating System).
+
+    Reuses the shared orchestrator and memory singletons so routes and VCOS
+    see the same state. Raises if the engine is unavailable; the ``/chat``
+    route surfaces that as a clean 503.
+    """
+    from ultron.venom.vcos import VenomCore
+
+    return VenomCore(orchestrator=_orchestrator(), memory=_memory())
+
+
 # Holds the process-wide fallback session id, created lazily on first use so
 # chats/commands without an explicit session_id still group under one session.
 _DEFAULT_SESSION: dict[str, str | None] = {"id": None}
@@ -202,31 +215,33 @@ def create_venom_router() -> APIRouter:
 
     @router.post("/chat")
     def chat(req: ChatRequest) -> dict[str, Any]:
+        """Converse with VENOM through VCOS (recall-aware, memory-persisted).
+
+        VCOS handles recall, agent routing, prompt composition and memory
+        persistence in one place; the legacy orchestrator-only response
+        fields (``agent``, ``agent_name``, ``routed_by``, ``content``,
+        ``session_id``) are preserved, and new fields (``state``,
+        ``recalled_turns``, ``memory_used``) describe the cognitive layer.
+        """
         try:
-            orch = _orchestrator()
+            core = _vcos()
         except Exception as exc:  # noqa: BLE001 - surface as clean 503
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-        reply = orch.handle(req.message, force=_role_from_str(req.agent))
-
-        mem = _memory()
-        session_id = _ensure_session(req.session_id)
-        if mem.enabled:
-            mem.log_message(
-                session_id=session_id, role="user", agent="", content=req.message
-            )
-            mem.log_message(
-                session_id=session_id,
-                role="assistant",
-                agent=reply.role.value,
-                content=reply.text,
-            )
+        turn = core.chat(
+            req.message,
+            session_id=req.session_id,
+            force=_role_from_str(req.agent),
+        )
         return {
-            "agent": reply.role.value,
-            "agent_name": reply.agent_name,
-            "routed_by": reply.routed_by,
-            "content": reply.text,
-            "session_id": session_id,
+            "agent": turn.reply.role.value,
+            "agent_name": turn.reply.agent_name,
+            "routed_by": turn.reply.routed_by,
+            "content": turn.reply.text,
+            "session_id": turn.session_id,
+            "state": turn.state.value,
+            "recalled_turns": turn.recalled_turns,
+            "memory_used": turn.memory_used,
         }
 
     @router.post("/chat/stream")
