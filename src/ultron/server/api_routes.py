@@ -1319,6 +1319,13 @@ def include_all_routes(app) -> None:
     app.include_router(feedback_router)
     app.include_router(optimize_router)
 
+    # VENOM CODE routes
+    try:
+        from ultron.server.venom_code_routes import router as venom_code_router  # noqa: PLC0415
+        app.include_router(venom_code_router)
+    except Exception:  # noqa: BLE001 - keep server bootable without CODE
+        pass
+
     # Agent Manager routes (if available)
     try:
         if hasattr(app.state, "agent_manager") and app.state.agent_manager:
